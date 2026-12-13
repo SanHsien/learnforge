@@ -2,7 +2,7 @@
 
 ## 2026-12-13｜P4 PostgreSQL 叢集識別權限
 
-CI 49102346456 發現 PostgreSQL 預設允許直接執行 pg_control_system()，修復 39ffe60 於應用資料庫撤銷 PUBLIC EXECUTE，保留受限 SECURITY DEFINER 入口。新 PostgreSQL CI 待驗。
+CI 49102346456 發現 PostgreSQL 預設允許直接執行 pg_control_system()，修復 39ffe60 於應用資料庫撤銷 PUBLIC EXECUTE，保留受限 SECURITY DEFINER 入口。PR #29（3f92596）已合併，PostgreSQL／HTTPS 整合 CI 49102572887 與 CodeQL 49102572890 成功。
 
 ## 2026-12-12｜Linux cgroup 測試競爭
 
