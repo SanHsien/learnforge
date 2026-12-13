@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { exerciseEncryptedRestore } from './vault-restore-check.mjs';
 import { createVaultKms } from './vault-kms.js';
 import { createFamilyEnvelope } from './family-envelope.js';
 
@@ -13,7 +14,7 @@ const householdId = randomUUID();
 const name = 'learnforge-' + householdId;
 const policy = 'learnforge-test-' + householdId;
 const scope = { householdId, learnerId: randomUUID(), subjectId: randomUUID(), revision: 1 };
-const payload = { notes: ['synthetic lifecycle fixture'] };
+const payload = { notes: ['synthetic-vault-restore-' + randomUUID()] };
 
 async function request(token, method, path, body, expected = 200) {
     const response = await fetch(new URL('/v1/' + path, base), {
@@ -59,7 +60,9 @@ try {
     await request(appToken, 'GET', 'transit/export/encryption-key/' + name, undefined, 403);
     await request(appToken, 'GET', 'transit/backup/' + name, undefined, 403);
     await request(appToken, 'DELETE', 'transit/keys/' + name, undefined, 403);
-    await request(operator, 'POST', 'transit/keys/' + name + '/rotate', {}, [200, 204]);
+    await exerciseEncryptedRestore({ scope, payload, envelope: oldEnvelope, service, rotateKey: async () => {
+        await request(operator, 'POST', 'transit/keys/' + name + '/rotate', {}, [200, 204]);
+    } });
     const newEnvelope = await service.rotate(scope, oldEnvelope);
     assert.match(Buffer.from(newEnvelope.wrappedKey, 'base64').toString(), /^vault:v2:/);
     assert.deepEqual(await service.decrypt(scope, oldEnvelope), payload);
