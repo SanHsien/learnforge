@@ -1,0 +1,15 @@
+[Unit]
+Description=LearnForge epoch cleanup failure alert
+
+[Service]
+Type=oneshot
+User=learnforge-maintenance
+Group=learnforge-maintenance
+ExecStart=/usr/bin/echo LearnForge epoch cleanup failed
+StandardOutput=journal
+SyslogLevel=err
+SyslogIdentifier=learnforge-epoch-cleanup-alert
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes

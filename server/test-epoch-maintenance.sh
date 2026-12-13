@@ -15,9 +15,9 @@ FROM learnforge.households;
 run_cleanup() {
     sudo -u postgres env PGHOST=/var/run/postgresql PGDATABASE="$db" PGOPTIONS="-c role=learnforge_epoch_maintenance" LEARNFORGE_CLEANUP_BATCH_SIZE=2 LEARNFORGE_CLEANUP_MAX_BATCHES="$1" bash server/purge-expired-epochs.sh
 }
-[[ "$(run_cleanup 1)" == 'Expired synchronization epochs removed: 2' ]]
+[[ "$(run_cleanup 1 2>&1)" == $'WARNING: epoch cleanup batch limit reached; expired epochs may remain\nExpired synchronization epochs removed: 2' ]]
 [[ "$(query 'SELECT count(*) FROM learnforge.sync_epochs WHERE expires_at <= now()')" == 1 ]]
-[[ "$(run_cleanup 3)" == 'Expired synchronization epochs removed: 1' ]]
-[[ "$(run_cleanup 3)" == 'Expired synchronization epochs removed: 0' ]]
+[[ "$(run_cleanup 3 2>&1)" == 'Expired synchronization epochs removed: 1' ]]
+[[ "$(run_cleanup 3 2>&1)" == 'Expired synchronization epochs removed: 0' ]]
 [[ "$(query 'SELECT count(*) FROM learnforge.sync_epochs WHERE expires_at > now()')" == 1 ]]
 echo 'Bounded epoch maintenance passed'

@@ -26,4 +26,7 @@ for ((i=0; i<max_batches; i++)); do
         break
     fi
 done
+if (( count == batch_size )); then
+    echo 'WARNING: epoch cleanup batch limit reached; expired epochs may remain' >&2
+fi
 printf 'Expired synchronization epochs removed: %d\n' "$total"

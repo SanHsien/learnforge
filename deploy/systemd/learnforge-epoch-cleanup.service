@@ -2,6 +2,7 @@
 Description=LearnForge expired synchronization epoch cleanup
 After=network-online.target
 Wants=network-online.target
+OnFailure=learnforge-epoch-cleanup-failure.service
 
 [Service]
 Type=oneshot
