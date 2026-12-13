@@ -104,4 +104,4 @@ PR #25（da63c80）已通過 PostgreSQL 整合 CI 49098144687 與 CodeQL 4909814
 
 2026-12-13：PR #26（cc0e70c）登入角色強化已合併，CI 49098897427 與 CodeQL 49098897435 成功。兩個權威服務新增原生 HTTPS 入口，合成 PostgreSQL 整合測試改用臨時憑證與原生 fetch，涵蓋可信憑證、錯誤主機名、不可信憑證及世代拒絕。PR #27（5de9a4b）已合併，PostgreSQL HTTPS 整合 CI 49100363833 與 CodeQL 49100363874 成功；正式部署憑證、代理、來源隔離與獨立世代下限仍待驗收。
 
-部署叢集識別：在應用資料庫套用 server/025-deployment-cluster-id.sql，由固定 search_path 的 SECURITY DEFINER 函式讀取 PostgreSQL system_identifier，回傳十進位字串，避免 JavaScript 整數精度損失。控制面應從可信管理連線獨立讀取並登錄該值，不接受服務請求自行登錄。既有權威資料庫先套用 server/deployment-authority-cluster-upgrade.sql，原有未登錄叢集識別碼的紀錄會從授權 view 排除，待獨立查核並更新後才恢復授權。新安裝直接套用 server/deployment-authority.sql。正式實例證明與防回滾仍待完成。
+部署叢集識別：在應用資料庫套用 server/025-deployment-cluster-id.sql，由固定 search_path 的 SECURITY DEFINER 函式讀取 PostgreSQL system_identifier，回傳十進位字串，避免 JavaScript 整數精度損失。控制面應從可信管理連線獨立讀取並登錄該值，不接受服務請求自行登錄。既有權威資料庫先套用 server/deployment-authority-cluster-upgrade.sql，原有未登錄叢集識別碼的紀錄會從授權 view 排除，待獨立查核並更新後才恢復授權。新安裝直接套用 server/deployment-authority.sql。PR #29（3f92596）已合併，PostgreSQL／HTTPS 整合 CI 49102572887 驗證叢集識別、直接函式權限拒絕及舊登錄升級失效，CodeQL 49102572890 成功。正式實例證明與防回滾仍待完成。
