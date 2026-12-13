@@ -24,9 +24,15 @@ done
 export ADMISSION_READER_URL="postgresql://learnforge_ci_deployment_reader:$reader_password@127.0.0.1/$PGDATABASE"
 export ADMISSION_APP_URL="postgresql://learnforge_ci_admission_app:$app_password@127.0.0.1/learnforge_ci"
 export ADMISSION_IDENTITY_URL="postgresql://learnforge_ci_admission_identity:$identity_password@127.0.0.1/learnforge_ci"
+scratch_tls=$(mktemp -d)
+trap 'rm -f "$scratch_tls/key.pem" "$scratch_tls/cert.pem"; rmdir "$scratch_tls"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$scratch_tls/key.pem" -out "$scratch_tls/cert.pem" -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1' 2>/dev/null
+export AUTHORITY_TEST_CERT="$scratch_tls/cert.pem"
+export AUTHORITY_TEST_KEY="$scratch_tls/key.pem"
+export NODE_EXTRA_CA_CERTS="$scratch_tls/cert.pem"
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createAuthorityServer } from './server/authority-server.js';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import pg from 'pg';
@@ -40,15 +46,14 @@ const identityPool = pool(process.env.ADMISSION_IDENTITY_URL);
 const databaseId = 'synthetic_admission';
 const instanceId = 'synthetic_instance';
 const token = randomBytes(32).toString('base64url');
-const server = createServer(createDeploymentAuthorityHandler({ reader, databaseId, instanceId, token }));
+const server = createAuthorityServer(createDeploymentAuthorityHandler({ reader, databaseId, instanceId, token }), { certPath: process.env.AUTHORITY_TEST_CERT, keyPath: process.env.AUTHORITY_TEST_KEY });
 const admin = sql => execFileSync('sudo', ['-u', 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.PGDATABASE, '-c', sql], { encoding: 'utf8' }).trim();
 try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-    const endpoint = 'http://127.0.0.1:' + server.address().port + '/admission';
+    const endpoint = 'https://127.0.0.1:' + server.address().port + '/admission';
     const config = {
-        url: 'https://authority.example/admission', databaseId, instanceId, token,
+        url: endpoint, databaseId, instanceId, token,
         minimumGeneration: 1, appPool, identityPool,
-        fetcher: (_, options) => fetch(endpoint, options),
     };
     await admitDeployment(config);
     for (const privilege of ['BYPASSRLS', 'CREATEDB', 'CREATEROLE', 'REPLICATION', 'SUPERUSER']) {
@@ -79,4 +84,4 @@ try {
     await Promise.all([reader.end(), appPool.end(), identityPool.end()]);
 }
 JS
-echo 'Deployment authority PostgreSQL and HTTP integration passed'
+echo 'Deployment authority PostgreSQL and HTTPS integration passed'

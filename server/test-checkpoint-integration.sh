@@ -19,27 +19,45 @@ if printf '%s\n' "$fingerprint" | node server/publish-restore-checkpoint.js; the
     echo 'Unexpected stale generation publication' >&2
     exit 1
 fi
+scratch_tls=$(mktemp -d)
+trap 'rm -f "$scratch_tls/key.pem" "$scratch_tls/cert.pem"; rmdir "$scratch_tls"' EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$scratch_tls/key.pem" -out "$scratch_tls/cert.pem" -subj '/CN=synthetic-authority' -addext 'subjectAltName=IP:127.0.0.1' 2>/dev/null
+export AUTHORITY_TEST_CERT="$scratch_tls/cert.pem"
+export AUTHORITY_TEST_KEY="$scratch_tls/key.pem"
+export NODE_EXTRA_CA_CERTS="$scratch_tls/cert.pem"
 node --input-type=module <<'JS'
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createAuthorityServer } from './server/authority-server.js';
 import { randomBytes } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import pg from 'pg';
+import { readRestoreCheckpoint } from './server/restore-authority.js';
 import { createCheckpointHandler } from './server/checkpoint-http.js';
 import { createPostgresCheckpointStore } from './server/checkpoint-postgres.js';
 const reader = new pg.Pool({ connectionString: process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_URL, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
 const databaseId = process.env.LEARNFORGE_CHECKPOINT_DATABASE_ID;
 const token = randomBytes(32).toString('base64url');
 const nonce = randomBytes(32).toString('hex');
-const server = createServer(createCheckpointHandler({ store: createPostgresCheckpointStore({ reader }), databaseId, token }));
+const server = createAuthorityServer(createCheckpointHandler({ store: createPostgresCheckpointStore({ reader }), databaseId, token }), { certPath: process.env.AUTHORITY_TEST_CERT, keyPath: process.env.AUTHORITY_TEST_KEY });
 try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-    const url = `http://127.0.0.1:${server.address().port}/checkpoint`;
+    const url = `https://127.0.0.1:${server.address().port}/checkpoint`;
     const response = await fetch(url, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ databaseId, nonce }), signal: AbortSignal.timeout(5000) });
     assert.equal(response.status, 200);
+    const untrustedEnv = { ...process.env };
+    delete untrustedEnv.NODE_EXTRA_CA_CERTS;
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+        import assert from 'node:assert/strict';
+        await assert.rejects(fetch(process.argv[1]), error => error.cause?.code === 'DEPTH_ZERO_SELF_SIGNED_CERT');
+    `, url], { env: untrustedEnv, timeout: 10000 });
+    await assert.rejects(fetch(url.replace('127.0.0.1', 'localhost')), error => error.cause?.code === 'ERR_TLS_CERT_ALTNAME_INVALID');
+    assert.deepEqual(await readRestoreCheckpoint({ url, databaseId, token, minimumGeneration: 1 }), { generation: 1, fingerprint: 'a'.repeat(64) });
+    await assert.rejects(readRestoreCheckpoint({ url, databaseId, token, minimumGeneration: 2 }), /Invalid checkpoint authority response/);
     assert.deepEqual(await response.json(), { databaseId, nonce, generation: 1, fingerprint: 'a'.repeat(64) });
 } finally {
     await new Promise(resolve => server.close(resolve));
     await reader.end();
 }
 JS
-echo 'Checkpoint publisher and HTTP reader integration passed'
+echo 'Checkpoint publisher and HTTPS reader integration passed'
