@@ -178,19 +178,33 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
             }
             const learnerPath = /^\/api\/households\/([^/]+)\/learners$/.exec(url.pathname);
             const subjectPath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects$/.exec(url.pathname);
+            const encryptionPath = /^\/api\/households\/([^/]+)\/encryption$/.exec(url.pathname);
             const importPath = /^\/api\/households\/([^/]+)\/import$/.exec(url.pathname);
             const invitePath = /^\/api\/households\/([^/]+)\/invitations$/.exec(url.pathname);
             const acceptPath = /^\/api\/invitations\/([^/]+)\/accept$/.exec(url.pathname);
             const cancelPath = /^\/api\/invitations\/([^/]+)\/cancel$/.exec(url.pathname);
             const assignmentPath = /^\/api\/households\/([^/]+)\/members\/([^/]+)\/learners\/([^/]+)\/(assign|unassign)$/.exec(url.pathname);
-            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath || importPath)) {
+            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath || importPath || encryptionPath)) {
                 if (!session) return send(res, 401);
                 const supplied = req.headers['x-csrf-token'];
                 if (req.headers.origin !== origin || typeof supplied !== 'string' ||
                     !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
                     !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
-                const selector = learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath || importPath;
+                const selector = learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath || importPath || encryptionPath;
                 if (url.search || (selector && !uuid.test(selector[1])) || (subjectPath && !uuid.test(subjectPath[2])) || (assignmentPath && (!uuid.test(assignmentPath[2]) || !uuid.test(assignmentPath[3])))) return send(res, 400);
+                if (encryptionPath) {
+                    let result;
+                    try {
+                        const account = await data.readAccount(session);
+                        if (!account) return send(res, 401);
+                        const householdId = encryptionPath[1].toLowerCase();
+                        if (!account.households.some(home => home.id === householdId && home.role === 'owner')) return send(res, 403);
+                        result = await data.enableHouseholdEncryption(session, householdId);
+                    } catch { return send(res, 503); }
+                    if (result?.status === 'unauthenticated') return send(res, 401);
+                    if (result?.status === 'forbidden') return send(res, 403);
+                    return send(res, result?.status === 'ok' ? 204 : 503);
+                }
                 if (importPath) {
                     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 415);
                     try {

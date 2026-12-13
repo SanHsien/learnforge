@@ -377,3 +377,43 @@ test('identity storage failure returns 503 without replacing or clearing the ses
     assert.equal(logout.headers['Set-Cookie'], undefined);
     assert.deepEqual(revoked, []);
 });
+
+
+test('household encryption migration is owner-only and CSRF protected', async () => {
+    const home = '20000000-0000-0000-0000-000000000001';
+    const calls = [];
+    let role = 'owner';
+    let outcome = 'ok';
+    const data = {
+        async read(value) { return value === session ? {} : null; },
+        async readAccount(value) { return value === session ? { households: [{ id: home, role }] } : null; },
+        async enableHouseholdEncryption(...args) {
+            calls.push(args);
+            if (outcome === 'error') throw new Error('KMS failure');
+            return { status: outcome };
+        },
+    };
+    const handler = createAuthHandler({ identity: {}, data, origin, csrfSecret: Buffer.alloc(32, 1) });
+    async function request(url, headers, method = 'POST') {
+        const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(value) { this.body = value; } };
+        await handler({ url, headers, method }, response);
+        return response;
+    }
+    const csrf = JSON.parse((await request('/auth/csrf', { cookie: sessionCookie }, 'GET')).body).csrfToken;
+    const headers = { cookie: sessionCookie, origin, 'x-csrf-token': csrf };
+    const path = '/api/households/' + home + '/encryption';
+    assert.equal((await request(path, {})).statusCode, 401);
+    assert.equal((await request(path, { cookie: sessionCookie, origin })).statusCode, 403);
+    assert.equal((await request(path + '?actor=other', headers)).statusCode, 400);
+    assert.equal((await request(path.replace(home, 'bad'), headers)).statusCode, 400);
+    role = 'guardian';
+    assert.equal((await request(path, headers)).statusCode, 403);
+    assert.deepEqual(calls, []);
+    role = 'owner';
+    assert.equal((await request(path, headers)).statusCode, 204);
+    assert.deepEqual(calls, [[session, home]]);
+    for (const [result, status] of [['unauthenticated', 401], ['forbidden', 403], ['unexpected', 503], ['error', 503]]) {
+        outcome = result;
+        assert.equal((await request(path, headers)).statusCode, status);
+    }
+});
