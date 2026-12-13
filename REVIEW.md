@@ -1,5 +1,9 @@
 # LearnForge repository review
 
+## 2026-12-13｜P4 PostgreSQL TLS 連線驗證
+
+PR #31（fb37058）要求五個正式 Node 資料庫連線池使用角色專用 CA、主機身分驗證及 TLS 1.2 以上，禁止 URL 查詢參數覆寫連線安全設定。合成 PostgreSQL TLS 整合涵蓋正向連線、錯誤主機名、錯誤 CA 及 URL 覆寫拒絕。歷史 CI 49103588132、CodeQL 49103588108 記錄為成功。正式環境的憑證隔離、輪替、實例證明及獨立防回滾仍待驗收；shell 資料庫操作入口尚需另行稽核。
+
 ## 2026-12-13｜P4 PostgreSQL 叢集識別權限
 
 CI 49102346456 發現 PostgreSQL 預設允許直接執行 pg_control_system()，修復 39ffe60 於應用資料庫撤銷 PUBLIC EXECUTE，保留受限 SECURITY DEFINER 入口。PR #29（3f92596）已合併，PostgreSQL／HTTPS 整合 CI 49102572887 與 CodeQL 49102572890 成功。
