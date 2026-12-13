@@ -20,7 +20,7 @@
 | 項目 | 為什麼 | 驗收方式 | 建議執行者 | 證據 |
 | --- | --- | --- | --- | --- |
 | P3 AI 自適應診斷、語意搜尋與家教 | 本機診斷、搜尋、儀表板及多模型家教已實作；合成搜尋匹配 47/62，品質與真實供應商教學評量仍待完成；Qwen3 0.6B／4B 未採納為預設 | 依 [P3 評量規準](docs/P3-EVALUATION.md)；第三方 AI 傳輸須逐次預覽並同意 | 開發代理 | [P3 評量](docs/P3-EVALUATION.md) |
-| P4 帳號、授權、雲端同步與加密備份 | 已具備本機加密備份、帳號與家庭授權、同步及復原防護；合成瀏覽器與 PostgreSQL／HTTPS 整合已覆蓋主要流程，家庭信封加密同步、遷移與匯入已通過 PR #41 CI，已接入 Vault Transit KMS，已加入擁有者加密遷移 API 及新家庭預設強制加密（029，CI 已通過；030 提供家庭加密政策查詢，CI 49132081997／CodeQL 49132081954 已通過）；Vault 生命週期及 PostgreSQL 加密備份還原已通過隔離 CI（66a09b9，49135670898）；家庭擁有者加密管理介面已通過合成 Chromium 回歸（15443f6）；隔離 Linux systemd 清理失敗告警與 timer 啟動已通過 CI（415f0db）；隔離 OIDC HTTPS 與 PostgreSQL TLS session 整合已通過 CI（46bda29，49140804834）；隔離雙 Session HTTP 加密同步與 PostgreSQL TLS 已通過 CI（58b1bea，49142402982）；獨立 PostgreSQL 防回滾叢集與專用 TLS 已通過隔離 CI（ff12e09，49143413334）；正式部署驗收待完成 | 真實 OIDC／TLS 與同步端到端驗收、正式實例證明與獨立防回滾實機驗收、正式部署清理排程驗收、金鑰管理及獨立安全與隱私審查 | 開發代理 | [P4 安全設計](docs/P4-SECURITY-DESIGN.md) |
+| P4 帳號、授權、雲端同步與加密備份 | 已具備本機加密備份、帳號與家庭授權、同步及復原防護；合成瀏覽器與 PostgreSQL／HTTPS 整合已覆蓋主要流程，家庭信封加密同步、遷移與匯入已通過 PR #41 CI，已接入 Vault Transit KMS，已加入擁有者加密遷移 API 及新家庭預設強制加密（029，CI 已通過；030 提供家庭加密政策查詢，CI 49132081997／CodeQL 49132081954 已通過）；Vault 生命週期及 PostgreSQL 加密備份還原已通過隔離 CI（66a09b9，49135670898）；家庭擁有者加密管理介面已通過合成 Chromium 回歸（15443f6）；隔離 Linux systemd 清理失敗告警與 timer 啟動已通過 CI（415f0db）；隔離 OIDC HTTPS 與 PostgreSQL TLS session 整合已通過 CI（46bda29，49140804834）；隔離雙 Session HTTP 加密同步與 PostgreSQL TLS 已通過 CI（58b1bea，49142402982）；應用／身分、權威及防回滾下限三個獨立 PostgreSQL 叢集與專用 TLS 已通過隔離 CI（34563b2，49144889364）；正式部署驗收待完成 | 真實 OIDC／TLS 與同步端到端驗收、正式實例證明與獨立防回滾實機驗收、正式部署清理排程驗收、金鑰管理及獨立安全與隱私審查 | 開發代理 | [P4 安全設計](docs/P4-SECURITY-DESIGN.md) |
 
 ## 中期：等條件成立再做
 
