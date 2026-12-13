@@ -68,6 +68,8 @@ jobs:
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-authority.sh
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-integration.sh
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/deployment-authority.sql
+          sudo -u postgres createdb learnforge_floor_ci
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_floor_ci < server/generation-floor.sql
           PGDATABASE=learnforge_checkpoint_ci bash server/test-deployment-authority.sh
       - name: Install pinned media decoding dependencies
         run: |
