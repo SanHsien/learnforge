@@ -44,6 +44,7 @@ jobs:
           done
           bash server/test-session-concurrency.sh
           bash server/test-revocation-concurrency.sh
+          bash server/test-maintenance-connection.sh
           bash server/test-restore-drill.sh
           bash server/test-epoch-maintenance.sh
           # Dedicated synthetic CA and server certificate for PostgreSQL TCP tests.
@@ -60,6 +61,7 @@ jobs:
           sudo cp "$tls_dir/ca.pem" "$RUNNER_TEMP/learnforge-db-ca.pem"
           sudo chmod 644 "$RUNNER_TEMP/learnforge-db-ca.pem"
           export LEARNFORGE_TEST_DATABASE_CA_PATH="$RUNNER_TEMP/learnforge-db-ca.pem"
+          bash server/test-maintenance-tls.sh
           sudo -u postgres createdb learnforge_checkpoint_ci
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/checkpoint-authority.sql
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-authority.sh
