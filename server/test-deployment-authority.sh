@@ -5,15 +5,21 @@ set -euo pipefail
 password() { node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))'; }
 cluster_id=$(sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d learnforge_ci -c "SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
 [[ "$cluster_id" =~ ^[1-9][0-9]{0,19}$ ]] || exit 2
+authority_port=${ADMISSION_AUTHORITY_PORT:?Independent authority port required}
+[[ "$authority_port" =~ ^[0-9]+$ && "$authority_port" != 5432 ]] || exit 2
+authority_cluster_id=$(sudo -u postgres psql -p "$authority_port" -X -qAt -v ON_ERROR_STOP=1 -d "$PGDATABASE" -c "SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+[[ "$authority_cluster_id" =~ ^[1-9][0-9]{0,19}$ && "$authority_cluster_id" != "$cluster_id" ]] || exit 2
 reader_password=$(password)
 app_password=$(password)
 identity_password=$(password)
 floor_password=$(password)
-query() { sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d "$PGDATABASE" -c "$1"; }
-sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d "$PGDATABASE" <<SQL
-CREATE ROLE learnforge_ci_deployment_reader LOGIN PASSWORD '$reader_password' IN ROLE learnforge_deployment_reader;
+sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d learnforge_ci <<SQL
 CREATE ROLE learnforge_ci_admission_app LOGIN PASSWORD '$app_password' IN ROLE learnforge_app;
 CREATE ROLE learnforge_ci_admission_identity LOGIN PASSWORD '$identity_password' IN ROLE learnforge_identity_backend;
+SQL
+query() { sudo -u postgres psql -p "$authority_port" -X -qAt -v ON_ERROR_STOP=1 -d "$PGDATABASE" -c "$1"; }
+sudo -u postgres psql -p "$authority_port" -X -q -v ON_ERROR_STOP=1 -d "$PGDATABASE" <<SQL
+CREATE ROLE learnforge_ci_deployment_reader LOGIN PASSWORD '$reader_password' IN ROLE learnforge_deployment_reader;
 SELECT checkpoint_authority.advance('synthetic_admission',0,repeat('a',64));
 INSERT INTO checkpoint_authority.deployments
 VALUES ('synthetic_admission','synthetic_instance',1,'learnforge_ci','127.0.0.1/32',5432,'$cluster_id');
@@ -25,15 +31,15 @@ for statement in 'SELECT * FROM checkpoint_authority.deployments' 'DELETE FROM c
     fi
 done
 floor_port=${ADMISSION_FLOOR_PORT:?Independent floor port required}
-[[ "$floor_port" =~ ^[0-9]+$ && "$floor_port" != 5432 ]] || exit 2
+[[ "$floor_port" =~ ^[0-9]+$ && "$floor_port" != 5432 && "$floor_port" != "$authority_port" ]] || exit 2
 floor_cluster_id=$(sudo -u postgres psql -p "$floor_port" -X -qAt -v ON_ERROR_STOP=1 -d learnforge_floor_ci -c "SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
-[[ "$floor_cluster_id" =~ ^[1-9][0-9]{0,19}$ && "$floor_cluster_id" != "$cluster_id" ]] || exit 2
+[[ "$floor_cluster_id" =~ ^[1-9][0-9]{0,19}$ && "$floor_cluster_id" != "$cluster_id" && "$floor_cluster_id" != "$authority_cluster_id" ]] || exit 2
 sudo -u postgres psql -p "$floor_port" -X -q -v ON_ERROR_STOP=1 -d learnforge_floor_ci <<SQL
 CREATE ROLE learnforge_ci_floor LOGIN PASSWORD '$floor_password' IN ROLE learnforge_generation_floor_client;
 INSERT INTO generation_floor.floors VALUES ('synthetic_admission',1);
 SQL
 export ADMISSION_FLOOR_URL="postgresql://learnforge_ci_floor:$floor_password@127.0.0.1:$floor_port/learnforge_floor_ci"
-export ADMISSION_READER_URL="postgresql://learnforge_ci_deployment_reader:$reader_password@127.0.0.1/$PGDATABASE"
+export ADMISSION_READER_URL="postgresql://learnforge_ci_deployment_reader:$reader_password@127.0.0.1:$authority_port/$PGDATABASE"
 export ADMISSION_APP_URL="postgresql://learnforge_ci_admission_app:$app_password@127.0.0.1/learnforge_ci"
 export ADMISSION_IDENTITY_URL="postgresql://learnforge_ci_admission_identity:$identity_password@127.0.0.1/learnforge_ci"
 scratch_tls=$(mktemp -d)
@@ -53,7 +59,7 @@ import { createDeploymentAuthorityHandler } from './server/deployment-authority.
 import { admitDeployment, createDeploymentAdmission } from './server/deployment-admission.js';
 
 const pool = connectionString => createVerifiedPool(connectionString, process.env.LEARNFORGE_TEST_DATABASE_CA_PATH, { spkiPins: process.env.LEARNFORGE_TEST_DATABASE_SPKI_PINS });
-const reader = pool(process.env.ADMISSION_READER_URL);
+const reader = createVerifiedPool(process.env.ADMISSION_READER_URL, process.env.ADMISSION_AUTHORITY_CA_PATH, { spkiPins: process.env.ADMISSION_AUTHORITY_SPKI_PINS });
 const appPool = pool(process.env.ADMISSION_APP_URL);
 const identityPool = pool(process.env.ADMISSION_IDENTITY_URL);
 const floorPool = createVerifiedPool(process.env.ADMISSION_FLOOR_URL, process.env.ADMISSION_FLOOR_CA_PATH, { spkiPins: process.env.ADMISSION_FLOOR_SPKI_PINS });
@@ -62,7 +68,7 @@ const databaseId = 'synthetic_admission';
 const instanceId = 'synthetic_instance';
 const token = randomBytes(32).toString('base64url');
 const server = createAuthorityServer(createDeploymentAuthorityHandler({ reader, databaseId, instanceId, token }), { certPath: process.env.AUTHORITY_TEST_CERT, keyPath: process.env.AUTHORITY_TEST_KEY });
-const admin = sql => execFileSync('sudo', ['-u', 'postgres', 'psql', '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-d', process.env.PGDATABASE, '-c', sql], { encoding: 'utf8' }).trim();
+const admin = (sql, app = false) => execFileSync('sudo', ['-u', 'postgres', 'psql', '-p', app ? '5432' : process.env.ADMISSION_AUTHORITY_PORT, '-X', '-qAt', '-v', 'ON_ERROR_STOP=1', '-d', app ? 'learnforge_ci' : process.env.PGDATABASE, '-c', sql], { encoding: 'utf8' }).trim();
 try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     const endpoint = 'https://127.0.0.1:' + server.address().port + '/admission';
@@ -103,18 +109,18 @@ try {
     }
     await admitDeployment(config);
     for (const privilege of ['BYPASSRLS', 'CREATEDB', 'CREATEROLE', 'REPLICATION', 'SUPERUSER']) {
-        admin(`ALTER ROLE learnforge_ci_admission_app ${privilege}`);
+        admin(`ALTER ROLE learnforge_ci_admission_app ${privilege}`, true);
         try {
             await assert.rejects(admitDeployment(config), /role mismatch/);
         } finally {
-            admin(`ALTER ROLE learnforge_ci_admission_app NO${privilege}`);
+            admin(`ALTER ROLE learnforge_ci_admission_app NO${privilege}`, true);
         }
     }
-    admin('GRANT learnforge_identity_backend TO learnforge_ci_admission_app');
+    admin('GRANT learnforge_identity_backend TO learnforge_ci_admission_app', true);
     try {
         await assert.rejects(admitDeployment(config), /role mismatch/);
     } finally {
-        admin('REVOKE learnforge_identity_backend FROM learnforge_ci_admission_app');
+        admin('REVOKE learnforge_identity_backend FROM learnforge_ci_admission_app', true);
     }
     await admitDeployment(config);
     await assert.rejects(admitDeployment({ ...config, instanceId: 'other' }), /unavailable/);
@@ -146,7 +152,7 @@ JS
 query "DROP VIEW checkpoint_authority.current_deployments; ALTER TABLE checkpoint_authority.deployments DROP COLUMN cluster_id; CREATE VIEW checkpoint_authority.current_deployments AS SELECT d.* FROM checkpoint_authority.deployments d JOIN checkpoint_authority.checkpoints c USING (database_id, generation); GRANT SELECT ON checkpoint_authority.current_deployments TO learnforge_deployment_reader;"
 query "INSERT INTO checkpoint_authority.deployments VALUES ('synthetic_admission','synthetic_instance',2,'learnforge_ci','127.0.0.1/32',5432);"
 [[ "$(query "SET ROLE learnforge_deployment_reader; SELECT count(*) FROM checkpoint_authority.current_deployments WHERE database_id='synthetic_admission';")" == 1 ]]
-sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d "$PGDATABASE" < server/deployment-authority-cluster-upgrade.sql
+sudo -u postgres psql -p "$authority_port" -X -q -v ON_ERROR_STOP=1 -d "$PGDATABASE" < server/deployment-authority-cluster-upgrade.sql
 [[ "$(query "SET ROLE learnforge_deployment_reader; SELECT count(*) FROM checkpoint_authority.current_deployments WHERE database_id='synthetic_admission';")" == 0 ]]
 query "UPDATE checkpoint_authority.deployments SET cluster_id='$cluster_id' WHERE database_id='synthetic_admission';"
 [[ "$(query "SET ROLE learnforge_deployment_reader; SELECT cluster_id FROM checkpoint_authority.current_deployments WHERE database_id='synthetic_admission';")" == "$cluster_id" ]]
