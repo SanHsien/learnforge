@@ -70,8 +70,27 @@ jobs:
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-authority.sh
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-integration.sh
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/deployment-authority.sql
-          sudo -u postgres createdb learnforge_floor_ci
-          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_floor_ci < server/generation-floor.sql
+          pg_version=$(pg_lsclusters --no-header | awk '$2 == "main" && $3 == 5432 {print $1}')
+          test -n "$pg_version"
+          sudo pg_createcluster "$pg_version" learnforge_floor --port 55432 --start
+          trap 'sudo pg_dropcluster --stop "$pg_version" learnforge_floor' EXIT
+          floor_tls=$(sudo -u postgres mktemp -d /tmp/learnforge-floor-tls.XXXXXX)
+          sudo -u postgres openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$floor_tls/ca.key" -out "$floor_tls/ca.pem" -subj /CN=LearnForge-Floor-CI-CA -addext basicConstraints=critical,CA:TRUE
+          sudo -u postgres openssl req -new -newkey rsa:2048 -nodes -keyout "$floor_tls/server.key" -out "$floor_tls/server.csr" -subj /CN=learnforge-floor-ci
+          printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' | sudo -u postgres tee "$floor_tls/server.ext" >/dev/null
+          sudo -u postgres openssl x509 -req -in "$floor_tls/server.csr" -CA "$floor_tls/ca.pem" -CAkey "$floor_tls/ca.key" -CAcreateserial -days 1 -extfile "$floor_tls/server.ext" -out "$floor_tls/server.pem"
+          sudo chmod 600 "$floor_tls/server.key"
+          sudo -u postgres psql -p 55432 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file = '$floor_tls/server.pem'"
+          sudo -u postgres psql -p 55432 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file = '$floor_tls/server.key'"
+          sudo -u postgres psql -p 55432 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl = 'on'"
+          sudo pg_ctlcluster "$pg_version" learnforge_floor restart
+          sudo cp "$floor_tls/ca.pem" "$RUNNER_TEMP/learnforge-floor-ca.pem"
+          sudo chmod 644 "$RUNNER_TEMP/learnforge-floor-ca.pem"
+          export ADMISSION_FLOOR_CA_PATH="$RUNNER_TEMP/learnforge-floor-ca.pem"
+          export ADMISSION_FLOOR_SPKI_PINS="$(sudo -u postgres openssl x509 -in "$floor_tls/server.pem" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+          export ADMISSION_FLOOR_PORT=55432
+          sudo -u postgres createdb -p "$ADMISSION_FLOOR_PORT" learnforge_floor_ci
+          sudo -u postgres psql -p "$ADMISSION_FLOOR_PORT" -X -v ON_ERROR_STOP=1 -d learnforge_floor_ci < server/generation-floor.sql
           PGDATABASE=learnforge_checkpoint_ci bash server/test-deployment-authority.sh
       - name: Systemd epoch maintenance failure alert
         run: bash server/test-epoch-systemd.sh

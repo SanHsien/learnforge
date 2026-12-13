@@ -24,11 +24,15 @@ for statement in 'SELECT * FROM checkpoint_authority.deployments' 'DELETE FROM c
         exit 1
     fi
 done
-sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d learnforge_floor_ci <<SQL
+floor_port=${ADMISSION_FLOOR_PORT:?Independent floor port required}
+[[ "$floor_port" =~ ^[0-9]+$ && "$floor_port" != 5432 ]] || exit 2
+floor_cluster_id=$(sudo -u postgres psql -p "$floor_port" -X -qAt -v ON_ERROR_STOP=1 -d learnforge_floor_ci -c "SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+[[ "$floor_cluster_id" =~ ^[1-9][0-9]{0,19}$ && "$floor_cluster_id" != "$cluster_id" ]] || exit 2
+sudo -u postgres psql -p "$floor_port" -X -q -v ON_ERROR_STOP=1 -d learnforge_floor_ci <<SQL
 CREATE ROLE learnforge_ci_floor LOGIN PASSWORD '$floor_password' IN ROLE learnforge_generation_floor_client;
 INSERT INTO generation_floor.floors VALUES ('synthetic_admission',1);
 SQL
-export ADMISSION_FLOOR_URL="postgresql://learnforge_ci_floor:$floor_password@127.0.0.1/learnforge_floor_ci"
+export ADMISSION_FLOOR_URL="postgresql://learnforge_ci_floor:$floor_password@127.0.0.1:$floor_port/learnforge_floor_ci"
 export ADMISSION_READER_URL="postgresql://learnforge_ci_deployment_reader:$reader_password@127.0.0.1/$PGDATABASE"
 export ADMISSION_APP_URL="postgresql://learnforge_ci_admission_app:$app_password@127.0.0.1/learnforge_ci"
 export ADMISSION_IDENTITY_URL="postgresql://learnforge_ci_admission_identity:$identity_password@127.0.0.1/learnforge_ci"
@@ -52,7 +56,7 @@ const pool = connectionString => createVerifiedPool(connectionString, process.en
 const reader = pool(process.env.ADMISSION_READER_URL);
 const appPool = pool(process.env.ADMISSION_APP_URL);
 const identityPool = pool(process.env.ADMISSION_IDENTITY_URL);
-const floorPool = pool(process.env.ADMISSION_FLOOR_URL);
+const floorPool = createVerifiedPool(process.env.ADMISSION_FLOOR_URL, process.env.ADMISSION_FLOOR_CA_PATH, { spkiPins: process.env.ADMISSION_FLOOR_SPKI_PINS });
 const generationFloor = createPostgresGenerationFloor(floorPool);
 const databaseId = 'synthetic_admission';
 const instanceId = 'synthetic_instance';
