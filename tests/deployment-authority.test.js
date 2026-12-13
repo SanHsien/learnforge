@@ -40,7 +40,7 @@ test('deployment authority denies unregistered or changed targets and binds the 
     assert.deepEqual(await response.json(), { ...valid, admitted: true, generation: 4 });
     assert.equal((await post({ ...valid, target: { ...target, port: 5433 } })).status, 403);
 
-    const pool = role => ({ query: async () => ({ rows: [{ ...target, role, app: role === 'app', identity: role === 'identity' }] }) });
+    const pool = role => ({ query: async () => ({ rows: [{ ...target, role, app: role === 'app', identity: role === 'identity', app_member: role === 'app', identity_member: role === 'identity', restricted: true }] }) });
     const config = {
         url: 'https://authority.example/admission', token, databaseId, instanceId,
         minimumGeneration: 4, identityPool: pool('identity'), appPool: pool('app'),

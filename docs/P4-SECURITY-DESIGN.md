@@ -98,3 +98,5 @@ PR #21（32d7a8a）已完成獨立 PostgreSQL 儲存及原子版本競爭、角�
 
 部署權威須由獨立可信控制面管理，並能獨立驗證實際資料庫實例、還原程序與來源隔離；單純比對名稱、位址或回傳請求欄位無法識別同位址的舊快照。現有入口只驗證啟動時的決策，不提供執行中租約撤銷或防止連線池後續重新導向；正式部署須有不可回滾的世代來源、固定連線路由、可信實例識別和流量隔離，並在還原前停止舊服務。已提供開發版部署權威服務，正式實例證明與 TLS 驗收仍待完成，不得因此開放公開服務。合成 Node 回歸涵蓋匹配決策、角色／目標不符、舊世代、nonce 不符與權威故障。
 開發版權威：先在獨立 authority DB 套用 server/deployment-authority.sql。管理者在確認來源隔離、實例識別與 checkpoint 世代後，登錄唯一 databaseId 的 instanceId、generation、資料庫名稱、位址與連接埠；移除登錄即拒絕後續啟動，checkpoint 世代更新也會使舊登錄失效。讀取角色僅能查詢與目前世代相符的 view。設定 LEARNFORGE_DEPLOYMENT_READER_DATABASE_URL（獨立唯讀登入）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_DEPLOYMENT_INSTANCE_ID、LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN，執行 node server/start-deployment-authority.js（預設 loopback 8790，需受信任 HTTPS 代理）。登錄由控制面管理；此實作仍仰賴操作方證明實例和隔離，不能識別同位址替換的資料庫，也不能防止權威 DB 管理者回滾。禁止公開部署。
+
+PR #25（da63c80）已通過 PostgreSQL 整合 CI 49098144687 與 CodeQL 49098144654。啟動檢查另要求登入角色與 session_user 一致、排除可達高權限角色及跨服務成員資格。合成 PostgreSQL 回歸已加入，待 CI 執行；正式環境仍須限制資料庫物件所有權與直接授權。
