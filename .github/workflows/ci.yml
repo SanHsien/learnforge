@@ -35,6 +35,8 @@ jobs:
       - name: JavaScript syntax
         run: |
           for file in src/*.js server/*.js tests/*.js; do node --check "$file"; done
+      - name: Vault Transit lifecycle
+        run: bash server/test-vault-lifecycle.sh
       - name: PostgreSQL authorization
         run: |
           sudo systemctl start postgresql
