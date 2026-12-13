@@ -95,9 +95,10 @@ export function createFamilyEnvelope(kms) {
             }
         },
         async rotate(scope, envelope) {
-            // Authenticate ciphertext before rewrapping; use a fresh DEK and nonce.
-            const payload = await service.decrypt(scope, envelope);
-            return service.encrypt(scope, payload);
+            // Capture the authenticated scope before awaiting the KMS.
+            const originalScope = { ...scope };
+            const payload = await service.decrypt(originalScope, envelope);
+            return service.encrypt(originalScope, payload);
         },
     };
     return service;
