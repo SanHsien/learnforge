@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { admitDeployment } from '../server/deployment-admission.js';
 
-const target = { database: 'synthetic', address: '127.0.0.1/32', port: 5432 };
+const target = { database: 'synthetic', address: '127.0.0.1/32', port: 5432, clusterId: '7123456789012345678' };
 const identity = { ...target, role: 'identity_login', identity: true, app: false, identity_member: true, app_member: false, restricted: true };
 const app = { ...target, role: 'app_login', identity: false, app: true, identity_member: false, app_member: true, restricted: true };
 const pool = row => ({ query: async () => ({ rows: [row] }) });
@@ -33,7 +33,7 @@ test('accepts a fresh matching deployment decision with isolated roles', async (
 });
 
 test('rejects mismatched databases, addresses and excessive role membership before contacting authority', async () => {
-    for (const row of [{ ...app, database: 'other' }, { ...app, address: '192.0.2.1/32' }, { ...app, port: 5433 }, { ...app, identity: true }, { ...app, app: false }, { ...app, role: identity.role }, { ...app, restricted: false }, { ...app, identity_member: true }, { ...app, app_member: false }]) {
+    for (const row of [{ ...app, database: 'other' }, { ...app, address: '192.0.2.1/32' }, { ...app, port: 5433 }, { ...app, clusterId: undefined }, { ...app, clusterId: "1" }, { ...app, clusterId: 7123456789012345678 }, { ...app, identity: true }, { ...app, app: false }, { ...app, role: identity.role }, { ...app, restricted: false }, { ...app, identity_member: true }, { ...app, app_member: false }]) {
         let contacted = false;
         await assert.rejects(admitDeployment({ ...config, appPool: pool(row), fetcher: async () => { contacted = true; } }), /role mismatch/);
         assert.equal(contacted, false);
@@ -41,7 +41,7 @@ test('rejects mismatched databases, addresses and excessive role membership befo
 });
 
 test('rejects denied, stale, replayed or mismatched authority decisions', async () => {
-    for (const change of [{ admitted: false }, { generation: 3 }, { generation: 4.5 }, { nonce: '0'.repeat(64) }, { databaseId: 'other' }, { instanceId: 'other' }, { target: { ...target, port: 5433 } }]) {
+    for (const change of [{ admitted: false }, { generation: 3 }, { generation: 4.5 }, { nonce: '0'.repeat(64) }, { databaseId: 'other' }, { instanceId: 'other' }, { target: { ...target, port: 5433 } }, { target: { ...target, clusterId: "1" } }, { target: { ...target, clusterId: undefined } }]) {
         await assert.rejects(admitDeployment({ ...config, fetcher: reply(change) }), /admission denied/);
     }
 });

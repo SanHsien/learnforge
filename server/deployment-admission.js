@@ -10,7 +10,7 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
         throw new Error('Invalid deployment authority configuration');
     }
     const query = `SELECT current_database() AS database, inet_server_addr()::text AS address,
-        inet_server_port() AS port, current_user AS role,
+        inet_server_port() AS port, learnforge.deployment_cluster_id() AS "clusterId", current_user AS role,
         pg_has_role(current_user, 'learnforge_app', 'USAGE') AS app,
         pg_has_role(current_user, 'learnforge_identity_backend', 'USAGE') AS identity,
         pg_has_role(current_user, 'learnforge_app', 'MEMBER') AS app_member,
@@ -25,6 +25,7 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
     const [identity, app] = await Promise.all([identityPool.query(query), appPool.query(query)]).then(results => results.map(result => result.rows[0]));
     if (!identity || !app || !identity.address || !identity.port || identity.database !== app.database ||
         identity.address !== app.address || identity.port !== app.port || identity.role === app.role ||
+        typeof identity.clusterId !== 'string' || !/^[1-9][0-9]{0,19}$/.test(identity.clusterId) || identity.clusterId !== app.clusterId ||
         identity.identity !== true || identity.app !== false || app.app !== true || app.identity !== false ||
         identity.restricted !== true || app.restricted !== true ||
         identity.app_member !== false || identity.identity_member !== true ||
@@ -32,7 +33,7 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
         throw new Error('Database connection or role mismatch');
     }
     const nonce = randomBytes(32).toString('hex');
-    const target = { database: identity.database, address: identity.address, port: identity.port };
+    const target = { database: identity.database, address: identity.address, port: identity.port, clusterId: identity.clusterId };
     const response = await fetcher(endpoint, {
         method: 'POST', redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(10000),
         headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -41,7 +42,7 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
     if (!response.ok) throw new Error('Deployment authority unavailable');
     const result = await response.json();
     if (result?.admitted !== true || result.databaseId !== databaseId || result.instanceId !== instanceId || result.nonce !== nonce ||
-        result.target?.database !== target.database || result.target?.address !== target.address || result.target?.port !== target.port ||
+        result.target?.database !== target.database || result.target?.address !== target.address || result.target?.port !== target.port || result.target?.clusterId !== target.clusterId ||
         !Number.isSafeInteger(result.generation) || result.generation < minimumGeneration) {
         throw new Error('Deployment admission denied');
     }

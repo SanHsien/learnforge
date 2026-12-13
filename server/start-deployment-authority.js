@@ -17,7 +17,7 @@ async function main() {
             instanceId: process.env.LEARNFORGE_DEPLOYMENT_INSTANCE_ID,
             token: process.env.LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN,
         });
-        await reader.query('SELECT 1 FROM checkpoint_authority.current_deployments LIMIT 1');
+        await reader.query('SELECT cluster_id FROM checkpoint_authority.current_deployments LIMIT 1');
         const server = createAuthorityServer(handler, {
             certPath: process.env.LEARNFORGE_DEPLOYMENT_TLS_CERT_PATH,
             keyPath: process.env.LEARNFORGE_DEPLOYMENT_TLS_KEY_PATH,

@@ -3,6 +3,8 @@ set -euo pipefail
 # Disposable CI authority and application databases only.
 [[ "${PGDATABASE:-}" == learnforge_checkpoint_ci ]] || exit 2
 password() { node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))'; }
+cluster_id=$(sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d learnforge_ci -c "SELECT system_identifier::text FROM pg_catalog.pg_control_system()")
+[[ "$cluster_id" =~ ^[1-9][0-9]{0,19}$ ]] || exit 2
 reader_password=$(password)
 app_password=$(password)
 identity_password=$(password)
@@ -13,7 +15,7 @@ CREATE ROLE learnforge_ci_admission_app LOGIN PASSWORD '$app_password' IN ROLE l
 CREATE ROLE learnforge_ci_admission_identity LOGIN PASSWORD '$identity_password' IN ROLE learnforge_identity_backend;
 SELECT checkpoint_authority.advance('synthetic_admission',0,repeat('a',64));
 INSERT INTO checkpoint_authority.deployments
-VALUES ('synthetic_admission','synthetic_instance',1,'learnforge_ci','127.0.0.1/32',5432);
+VALUES ('synthetic_admission','synthetic_instance',1,'learnforge_ci','127.0.0.1/32',5432,'$cluster_id');
 SQL
 for statement in 'SELECT * FROM checkpoint_authority.deployments' 'DELETE FROM checkpoint_authority.deployments' 'UPDATE checkpoint_authority.deployments SET generation=2' 'SELECT checkpoint_authority.advance('"'synthetic_admission'"',1,repeat('"'b'"',64))'; do
     if query "SET ROLE learnforge_deployment_reader; $statement;" >/dev/null 2>&1; then
@@ -56,6 +58,17 @@ try {
         minimumGeneration: 1, appPool, identityPool,
     };
     await admitDeployment(config);
+    for (const connection of [appPool, identityPool]) {
+        await assert.rejects(connection.query("SELECT system_identifier FROM pg_catalog.pg_control_system()"), { code: "42501" });
+    }
+    const originalCluster = admin("SELECT cluster_id FROM checkpoint_authority.deployments WHERE database_id=\x27synthetic_admission\x27");
+    admin("UPDATE checkpoint_authority.deployments SET cluster_id=\x271\x27 WHERE database_id=\x27synthetic_admission\x27");
+    try {
+        await assert.rejects(admitDeployment(config), /unavailable/);
+    } finally {
+        admin("UPDATE checkpoint_authority.deployments SET cluster_id=\x27" + originalCluster + "\x27 WHERE database_id=\x27synthetic_admission\x27");
+    }
+    await admitDeployment(config);
     for (const privilege of ['BYPASSRLS', 'CREATEDB', 'CREATEROLE', 'REPLICATION', 'SUPERUSER']) {
         admin(`ALTER ROLE learnforge_ci_admission_app ${privilege}`);
         try {
@@ -84,4 +97,13 @@ try {
     await Promise.all([reader.end(), appPool.end(), identityPool.end()]);
 }
 JS
+# Recreate the pre-upgrade view/table shape in the disposable authority database,
+# and ensure old registrations disappear until a trusted operator re-enrolls them.
+query "DROP VIEW checkpoint_authority.current_deployments; ALTER TABLE checkpoint_authority.deployments DROP COLUMN cluster_id; CREATE VIEW checkpoint_authority.current_deployments AS SELECT d.* FROM checkpoint_authority.deployments d JOIN checkpoint_authority.checkpoints c USING (database_id, generation); GRANT SELECT ON checkpoint_authority.current_deployments TO learnforge_deployment_reader;"
+query "INSERT INTO checkpoint_authority.deployments VALUES ('synthetic_admission','synthetic_instance',2,'learnforge_ci','127.0.0.1/32',5432);"
+[[ "$(query "SET ROLE learnforge_deployment_reader; SELECT count(*) FROM checkpoint_authority.current_deployments WHERE database_id='synthetic_admission';")" == 1 ]]
+sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d "$PGDATABASE" < server/deployment-authority-cluster-upgrade.sql
+[[ "$(query "SET ROLE learnforge_deployment_reader; SELECT count(*) FROM checkpoint_authority.current_deployments WHERE database_id='synthetic_admission';")" == 0 ]]
+query "UPDATE checkpoint_authority.deployments SET cluster_id='$cluster_id' WHERE database_id='synthetic_admission';"
+[[ "$(query "SET ROLE learnforge_deployment_reader; SELECT cluster_id FROM checkpoint_authority.current_deployments WHERE database_id='synthetic_admission';")" == "$cluster_id" ]]
 echo 'Deployment authority PostgreSQL and HTTPS integration passed'
