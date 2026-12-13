@@ -82,3 +82,9 @@
 ## Independent checkpoint storage
 
 `server/checkpoint-authority.sql` is installed only in a separately administered PostgreSQL authority database, never in a LearnForge application or restored database. `server/checkpoint-postgres.js` connects separate reader and writer identities to this schema. The writer can advance generations only through atomic compare-and-set; it cannot directly update or delete rows. Provision dedicated login identities outside Git. Database administrators, snapshots and failover can still roll back PostgreSQL itself: production requires an independently protected monotonic generation floor, restricted administration and tested failover/restore policy. This adapter alone is not a production anti-rollback guarantee.
+
+### 權威檢查點讀取服務
+
+以獨立唯讀登入角色設定 LEARNFORGE_CHECKPOINT_READER_DATABASE_URL，並設定 LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN（至少 43 字元的 base64url 隨機憑證；建議使用 32 隨機 bytes）後執行 node server/start-checkpoint-authority.js。預設綁定 127.0.0.1:8789，可用 LEARNFORGE_CHECKPOINT_PORT 調整。每個服務實例僅授權一個 databaseId，POST /checkpoint 驗證 Bearer token、請求大小、資料庫識別及 nonce。資料庫錯誤回傳 503，回應禁止快取。僅在受信任且禁止記錄 Authorization header 的 HTTPS 反向代理後使用；不要直接公開 loopback 服務。代理須限制請求速率、逾時與並行量。寫入憑證不得配置於讀取服務。真實 PostgreSQL HTTP 整合、TLS 代理、防回滾 floor 維護及受控發布尚待驗收。
+
+PR #21（32d7a8a）已完成獨立 PostgreSQL 儲存及原子版本競爭、角色權限回歸，CI 49094103289 與 CodeQL 49094103268 成功。HTTP 入口新增合成 loopback 回歸，使用模擬 PostgreSQL adapter。
