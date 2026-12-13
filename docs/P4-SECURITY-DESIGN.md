@@ -131,4 +131,4 @@ Node 服務的資料庫連線另須設定各角色對應的 `LEARNFORGE_*_DATABA
 
 在獨立管理的 PostgreSQL 實例安裝 `server/generation-floor.sql`，由可信管理者預先登錄每個 databaseId 及其目前可信世代；禁止以還原備份或未驗證回應初始化。專用登入僅加入 `learnforge_generation_floor_client`，可呼叫原子單調更新函式，不能直接讀寫下限資料表。身分服務與還原權威讀取入口均須設定 `LEARNFORGE_GENERATION_FLOOR_DATABASE_URL`、`LEARNFORGE_GENERATION_FLOOR_DATABASE_CA_PATH`、`LEARNFORGE_GENERATION_FLOOR_DATABASE_SPKI_PINS`，使用同一可信下限；拒絕較舊世代、未登錄 ID 或儲存故障。管理者須保護此儲存的備份、管理權限與復原流程，避免和其他資料庫一起回滾。CI 合成測試使用同叢集的分離資料庫；正式獨立實例與管理邊界仍須實機驗收。
 
-PR #35（4f91c1e，2026-12-13）已合併；Node 112/112、CI 49110368517 的 PostgreSQL／HTTPS 整合及 CodeQL 49110368494 成功。正式獨立管理與防備份回滾仍待實機驗收。
+PR #35（4f91c1e，2026-12-13）已合併；Node 112/112、CI 49110368517 的 PostgreSQL／HTTPS 整合及 CodeQL 49110368494 成功。2026-12-14：ff12e09 使用獨立 PostgreSQL 叢集、不同 system_identifier、專用 CA/SPKI 與登入角色，驗證持久世代下限及權威回滾拒絕；CI 49143413334 日誌確認部署授權 PostgreSQL／HTTPS 整合成功，CodeQL 49143413339 成功。正式獨立管理與防備份回滾仍待實機驗收。
