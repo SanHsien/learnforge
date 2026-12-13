@@ -46,6 +46,20 @@ jobs:
           bash server/test-revocation-concurrency.sh
           bash server/test-restore-drill.sh
           bash server/test-epoch-maintenance.sh
+          # Dedicated synthetic CA and server certificate for PostgreSQL TCP tests.
+          tls_dir=$(sudo -u postgres mktemp -d /tmp/learnforge-pg-tls.XXXXXX)
+          sudo -u postgres openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$tls_dir/ca.key" -out "$tls_dir/ca.pem" -subj /CN=LearnForge-CI-CA -addext basicConstraints=critical,CA:TRUE
+          sudo -u postgres openssl req -new -newkey rsa:2048 -nodes -keyout "$tls_dir/server.key" -out "$tls_dir/server.csr" -subj /CN=learnforge-ci
+          printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' | sudo -u postgres tee "$tls_dir/server.ext" >/dev/null
+          sudo -u postgres openssl x509 -req -in "$tls_dir/server.csr" -CA "$tls_dir/ca.pem" -CAkey "$tls_dir/ca.key" -CAcreateserial -days 1 -extfile "$tls_dir/server.ext" -out "$tls_dir/server.pem"
+          sudo chmod 600 "$tls_dir/server.key"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file = '$tls_dir/server.pem'"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file = '$tls_dir/server.key'"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl = 'on'"
+          sudo systemctl restart postgresql
+          sudo cp "$tls_dir/ca.pem" "$RUNNER_TEMP/learnforge-db-ca.pem"
+          sudo chmod 644 "$RUNNER_TEMP/learnforge-db-ca.pem"
+          export LEARNFORGE_TEST_DATABASE_CA_PATH="$RUNNER_TEMP/learnforge-db-ca.pem"
           sudo -u postgres createdb learnforge_checkpoint_ci
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/checkpoint-authority.sql
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-authority.sh

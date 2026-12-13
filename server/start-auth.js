@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import pg from 'pg';
+import { createVerifiedPool } from './database-tls.js';
 import { createIdentityService } from './identity.js';
 import { createAuthHandler } from './auth-http.js';
 import { createDataAccess } from './data-access.js';
@@ -18,8 +18,8 @@ async function main() {
     const port = Number(process.env.LEARNFORGE_AUTH_PORT ?? 8788);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid auth port');
     const appUrl = required('LEARNFORGE_APP_DATABASE_URL');
-    const pool = new pg.Pool({ connectionString: required('LEARNFORGE_IDENTITY_DATABASE_URL'), max: 5, connectionTimeoutMillis: 5000, statement_timeout: 10000 });
-    const appPool = new pg.Pool({ connectionString: appUrl, max: 5, connectionTimeoutMillis: 5000, statement_timeout: 10000 });
+    const pool = createVerifiedPool(required('LEARNFORGE_IDENTITY_DATABASE_URL'), required('LEARNFORGE_IDENTITY_DATABASE_CA_PATH'), { statementTimeout: 10000 });
+    const appPool = createVerifiedPool(appUrl, required('LEARNFORGE_APP_DATABASE_CA_PATH'), { statementTimeout: 10000 });
     appPool.on('error', () => console.error('Application database connection failed'));
     pool.on('error', () => console.error('Identity database connection failed'));
     try {

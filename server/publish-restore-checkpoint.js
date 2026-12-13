@@ -1,4 +1,4 @@
-import pg from 'pg';
+import { createVerifiedPool } from './database-tls.js';
 import { pathToFileURL } from 'node:url';
 import { createPostgresCheckpointStore } from './checkpoint-postgres.js';
 
@@ -20,7 +20,7 @@ async function main() {
     if (!connectionString || process.env.LEARNFORGE_SOURCE_QUIESCED !== 'yes' || process.argv.length !== 2) {
         throw new Error('Invalid checkpoint publisher configuration');
     }
-    const writer = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
+    const writer = createVerifiedPool(connectionString, process.env.LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH, { max: 1 });
     writer.on('error', () => console.error('Checkpoint writer connection failed'));
     try {
         const result = await publishCheckpoint({

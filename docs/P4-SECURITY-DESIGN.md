@@ -105,3 +105,8 @@ PR #25（da63c80）已通過 PostgreSQL 整合 CI 49098144687 與 CodeQL 4909814
 2026-12-13：PR #26（cc0e70c）登入角色強化已合併，CI 49098897427 與 CodeQL 49098897435 成功。兩個權威服務新增原生 HTTPS 入口，合成 PostgreSQL 整合測試改用臨時憑證與原生 fetch，涵蓋可信憑證、錯誤主機名、不可信憑證及世代拒絕。PR #27（5de9a4b）已合併，PostgreSQL HTTPS 整合 CI 49100363833 與 CodeQL 49100363874 成功；正式部署憑證、代理、來源隔離與獨立世代下限仍待驗收。
 
 部署叢集識別：在應用資料庫套用 server/025-deployment-cluster-id.sql，由固定 search_path 的 SECURITY DEFINER 函式讀取 PostgreSQL system_identifier，回傳十進位字串，避免 JavaScript 整數精度損失。控制面應從可信管理連線獨立讀取並登錄該值，不接受服務請求自行登錄。既有權威資料庫先套用 server/deployment-authority-cluster-upgrade.sql，原有未登錄叢集識別碼的紀錄會從授權 view 排除，待獨立查核並更新後才恢復授權。新安裝直接套用 server/deployment-authority.sql。PR #29（3f92596）已合併，PostgreSQL／HTTPS 整合 CI 49102572887 驗證叢集識別、直接函式權限拒絕及舊登錄升級失效，CodeQL 49102572890 成功。正式實例證明與防回滾仍待完成。
+
+
+### PostgreSQL TCP 連線身分驗證
+
+身分、應用、部署權威讀取、檢查點讀取與發布各使用對應的 `LEARNFORGE_IDENTITY_DATABASE_CA_PATH`、`LEARNFORGE_APP_DATABASE_CA_PATH`、`LEARNFORGE_DEPLOYMENT_READER_DATABASE_CA_PATH`、`LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH`、`LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH` 指定受信任 CA PEM 檔案。資料庫 URL 必須明列 TCP 主機、帳號、密碼與資料庫，禁止附加查詢參數；每次連線均驗證 CA、主機身分及最低 TLS 1.2，拒絕無 TLS 或驗證失敗。請依部署角色配置獨立信任根，限制 CA 檔案修改權限；實例憑證與私鑰不可存入 Git。正式憑證核發、隔離與輪替，以及獨立防回滾控制仍待實機驗收。
