@@ -65,3 +65,17 @@ test('rejects scope substitution, malformed envelopes, tampering and unavailable
     await assert.rejects(encryption.decrypt(scope, { ...envelope, tag: 'bad' }));
     await assert.rejects(createFamilyEnvelope(fakeKms()).decrypt(scope, envelope));
 });
+
+
+test('rotation cannot redirect authenticated data to a mutated caller scope', async () => {
+    const kms = fakeKms();
+    const encryption = createFamilyEnvelope(kms);
+    const mutableScope = { ...scope };
+    const envelope = await encryption.encrypt(mutableScope, payload);
+    const rotation = encryption.rotate(mutableScope, envelope);
+    mutableScope.householdId = '10000000-0000-0000-0000-000000000002';
+    mutableScope.revision = 2;
+    const rotated = await rotation;
+    assert.deepEqual(await encryption.decrypt(scope, rotated), payload);
+    await assert.rejects(encryption.decrypt(mutableScope, rotated));
+});
