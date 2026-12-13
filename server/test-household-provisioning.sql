@@ -31,6 +31,9 @@ BEGIN
     IF learnforge.prepare_household_encryption(home) IS DISTINCT FROM jsonb_build_object('status','ok','required',true,'scopes','[]'::jsonb) THEN
         RAISE EXCEPTION 'New household does not require encryption';
     END IF;
+    IF learnforge.read_account()->'households' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id',home,'role','owner','encryptionRequired',true)) THEN
+        RAISE EXCEPTION 'New household status missing or cross-household visibility';
+    END IF;
     BEGIN
         PERFORM learnforge.import_household(home,'[]'::jsonb);
         RAISE EXCEPTION 'New household accepted plaintext import';
@@ -77,6 +80,8 @@ BEGIN
     THEN RAISE EXCEPTION 'Invitation granted premature access'; END IF;
     IF learnforge.accept_invitation(invitation) IS DISTINCT FROM 'created'
     THEN RAISE EXCEPTION 'Acceptance failed'; END IF;
+    IF learnforge.read_account()->'households' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id',home,'role','guardian','encryptionRequired',true))
+    THEN RAISE EXCEPTION 'Guardian household status visibility failed'; END IF;
     IF NOT EXISTS (SELECT 1 FROM learnforge.learners WHERE id=learner)
     THEN RAISE EXCEPTION 'Acceptance failed'; END IF;
     IF learnforge.create_subject(home,learner) IS NULL

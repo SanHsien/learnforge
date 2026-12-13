@@ -26,7 +26,7 @@
 
 ### 家庭級信封格式（核心階段）
 
-`server/family-envelope.js` 對每筆科目資料生成獨立 256-bit DEK 與 96-bit nonce，以 AES-256-GCM 加密，AAD 綁定家庭、學習者、科目 UUID 與 revision；KMS adapter 必須依可信家庭金鑰配置包裝及解包 DEK，驗證相同 context 並限制金鑰歸屬。輪替先驗證舊密文，再生成新 DEK 與 nonce、以目前家庭金鑰重新加密。舊備份需要保留其對應金鑰版本。核心測試使用合成 KMS。遷移 026–028 已加入加密同步、家庭級強制加密、既有明文遷移及加密匯入；PR #41 的 commit 6f547b6 已通過 PostgreSQL／CI（49128128647）與 CodeQL（49128128643）。已接入 Vault Transit KMS，既有家庭擁有者可透過 POST /api/households/{householdId}/encryption 啟用加密，須有效 session、同源 Origin 與 CSRF，成功或已啟用回傳 204（9f1f4fd）。029 遷移使新家庭預設強制加密，保留既有家庭狀態；CI 待驗。真實服務與正式服務還原驗收仍待完成；學習者及科目名稱等識別中繼資料仍以明文保存。
+`server/family-envelope.js` 對每筆科目資料生成獨立 256-bit DEK 與 96-bit nonce，以 AES-256-GCM 加密，AAD 綁定家庭、學習者、科目 UUID 與 revision；KMS adapter 必須依可信家庭金鑰配置包裝及解包 DEK，驗證相同 context 並限制金鑰歸屬。輪替先驗證舊密文，再生成新 DEK 與 nonce、以目前家庭金鑰重新加密。舊備份需要保留其對應金鑰版本。核心測試使用合成 KMS。遷移 026–028 已加入加密同步、家庭級強制加密、既有明文遷移及加密匯入；PR #41 的 commit 6f547b6 已通過 PostgreSQL／CI（49128128647）與 CodeQL（49128128643）。已接入 Vault Transit KMS，既有家庭擁有者可透過 POST /api/households/{householdId}/encryption 啟用加密，須有效 session、同源 Origin 與 CSRF，成功或已啟用回傳 204（9f1f4fd）。029 遷移使新家庭預設強制加密，保留既有家庭狀態；CI 49130585920 與 CodeQL 49130585795 已通過。030 透過帳號查詢提供有效家庭成員的 encryptionRequired 政策狀態，CI 待驗。真實服務與正式服務還原驗收仍待完成；學習者及科目名稱等識別中繼資料仍以明文保存。
 
 Vault Transit 部署需設定 `LEARNFORGE_VAULT_URL`（HTTPS origin）與 `LEARNFORGE_VAULT_TOKEN`（由受控服務憑證機制注入，禁止寫入 repo）。由獨立金鑰管理人預先建立每家庭一把 `learnforge-<household-uuid>` 金鑰，使用 AES-256-GCM96、derived=true、exportable=false；應用憑證只授予已配置金鑰的 encrypt/decrypt update 權限，禁止建立、匯出、刪除或輪替金鑰。保留仍供舊備份使用的金鑰版本；建立家庭取得 UUID 後，由獨立金鑰管理人配置對應金鑰，再開放加密科目寫入，缺失金鑰或服務拒絕時交易失敗。正式 Vault 的憑證生命週期、TLS 信任、金鑰配置及輪替/還原仍須實機驗收。
 

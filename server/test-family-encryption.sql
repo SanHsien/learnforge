@@ -32,6 +32,8 @@ DECLARE
     outcome jsonb;
 BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('71',32),true);
+    IF learnforge.read_account()->'households' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id',home,'role','owner','encryptionRequired',false))
+    THEN RAISE EXCEPTION 'Legacy household status missing'; END IF;
     old_epoch := (learnforge.encrypted_sync_snapshot(home,learner,subject)->>'epoch')::uuid;
     outcome := learnforge.prepare_household_encryption(home);
     IF outcome->>'status' IS DISTINCT FROM 'ok' OR outcome->'required' IS DISTINCT FROM 'false'::jsonb
@@ -44,6 +46,8 @@ BEGIN
     EXCEPTION WHEN SQLSTATE '22023' THEN NULL;
     END;
     PERFORM set_config('learnforge.session_digest',repeat('72',32),true);
+    IF learnforge.read_account()->'households' IS DISTINCT FROM '[]'::jsonb
+    THEN RAISE EXCEPTION 'Unrelated account can discover encryption status'; END IF;
     IF learnforge.prepare_household_encryption(home)->>'status' IS DISTINCT FROM 'forbidden'
        OR learnforge.finish_household_encryption(home,'[]'::jsonb)->>'status' IS DISTINCT FROM 'forbidden'
     THEN RAISE EXCEPTION 'unauthorized migration accepted'; END IF;
@@ -51,6 +55,8 @@ BEGIN
     entries := jsonb_build_array(jsonb_build_object('learnerId',learner,'subjectId',subject,'revision',4,'envelope',envelope));
     IF learnforge.finish_household_encryption(home,entries)->>'status' IS DISTINCT FROM 'ok'
     THEN RAISE EXCEPTION 'migration finalization failed'; END IF;
+    IF learnforge.read_account()->'households' IS DISTINCT FROM jsonb_build_array(jsonb_build_object('id',home,'role','owner','encryptionRequired',true))
+    THEN RAISE EXCEPTION 'Migrated household status missing'; END IF;
     outcome := learnforge.encrypted_sync_snapshot(home,learner,subject);
     new_epoch := (outcome->>'epoch')::uuid;
     IF outcome->'payload' IS DISTINCT FROM envelope OR outcome->'revision' IS DISTINCT FROM '4'::jsonb
