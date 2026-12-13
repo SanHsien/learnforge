@@ -10,7 +10,7 @@ export function createDataAccess(pool, { beforeCommit = async () => {} } = {}) {
             await client.query('SET LOCAL ROLE learnforge_app');
             await client.query("SELECT set_config('learnforge.session_digest', $1, true)", [digest]);
             const result = await operation(client);
-            await beforeCommit();
+            await beforeCommit(client);
             await client.query('COMMIT');
             return result;
         } catch (error) {

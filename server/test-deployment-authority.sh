@@ -68,6 +68,21 @@ try {
     };
     const revalidate = createDeploymentAdmission(config);
     await revalidate();
+    for (const [pool, kind] of [[appPool, 'app'], [identityPool, 'identity']]) {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN READ ONLY');
+            if (kind === 'app') {
+                await assert.rejects(revalidate({ transaction: { client, kind } }), /connection or role mismatch/);
+                await client.query('SET LOCAL ROLE learnforge_app');
+            }
+            assert.equal(await revalidate({ transaction: { client, kind } }), 1);
+            await client.query('COMMIT');
+        } finally {
+            await client.query('ROLLBACK');
+            client.release();
+        }
+    }
     for (const sql of ['SELECT * FROM generation_floor.floors', 'UPDATE generation_floor.floors SET generation=1', 'DELETE FROM generation_floor.floors', "INSERT INTO generation_floor.floors VALUES ('unauthorized',1)"]) {
         await assert.rejects(floorPool.query(sql), { code: '42501' });
     }

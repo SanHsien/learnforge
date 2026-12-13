@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 // The deployment authority must independently attest the live database instance.
-export async function admitDeployment({ url, token, databaseId, instanceId, minimumGeneration, identityPool, appPool, fetcher = fetch }) {
+async function admitDeploymentDecision({ url, token, databaseId, instanceId, minimumGeneration, identityPool, appPool, fetcher = fetch }) {
     const endpoint = new URL(url);
     const validId = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
     if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
@@ -46,25 +46,51 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
         !Number.isSafeInteger(result.generation) || result.generation < minimumGeneration) {
         throw new Error('Deployment admission denied');
     }
-    return result.generation;
+    return { generation: result.generation, target, identityRole: identity.role, appRole: app.role };
+}
+
+export async function admitDeployment(config) {
+    return (await admitDeploymentDecision(config)).generation;
+}
+
+async function readTransactionTarget({ client, kind }) {
+    if (kind !== 'identity' && kind !== 'app') throw new Error('Invalid transaction role');
+    const { rows: [row] } = await client.query(`SELECT current_database() AS database,
+        inet_server_addr()::text AS address, inet_server_port() AS port,
+        learnforge.deployment_cluster_id() AS "clusterId", session_user AS role,
+        current_user AS "effectiveRole"`);
+    if (!row || !row.role || row.effectiveRole !== (kind === 'app' ? 'learnforge_app' : row.role)) {
+        throw new Error('Transaction connection or role mismatch');
+    }
+    return row;
+}
+
+function checkTransactionTarget(row, kind, decision) {
+    const role = kind === 'app' ? decision.appRole : decision.identityRole;
+    if (row.role !== role || Object.entries(decision.target).some(([key, value]) => row[key] !== value)) {
+        throw new Error('Transaction connection or role mismatch');
+    }
 }
 
 // Concurrent requests share only an in-flight decision, never a cached grant.
 export function createDeploymentAdmission(config) {
     let minimumGeneration = config.minimumGeneration;
     let pending;
-    return async function revalidate({ fresh = false } = {}) {
-        if (fresh && pending) {
+    return async function revalidate({ fresh = false, transaction } = {}) {
+        const transactionTarget = transaction ? await readTransactionTarget(transaction) : undefined;
+        if ((fresh || transaction) && pending) {
             await pending.catch(() => {});
         }
         if (!pending) {
-            pending = admitDeployment({ ...config, minimumGeneration }).then(async generation => {
-                await config.generationFloor.accept(config.databaseId, generation);
-                minimumGeneration = generation;
-                return generation;
+            pending = admitDeploymentDecision({ ...config, minimumGeneration }).then(async decision => {
+                await config.generationFloor.accept(config.databaseId, decision.generation);
+                minimumGeneration = decision.generation;
+                return decision;
             }).finally(() => { pending = undefined; });
         }
-        return pending;
+        const decision = await pending;
+        if (transactionTarget) checkTransactionTarget(transactionTarget, transaction.kind, decision);
+        return decision.generation;
     };
 }
 

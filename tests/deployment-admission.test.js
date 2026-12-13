@@ -156,3 +156,23 @@ test('fresh commit admission waits for the old decision and rejects revoked auth
     assert.equal(calls, 2);
     assert.deepEqual(writes, [4]);
 });
+
+
+test('commit admission validates each checked-out connection against its fresh authority decision', async () => {
+    const gate = createDeploymentAdmission({ ...config, fetcher: reply() });
+    const appConnection = { ...target, role: app.role, effectiveRole: 'learnforge_app' };
+    const identityConnection = { ...target, role: identity.role, effectiveRole: identity.role };
+    assert.equal(await gate({ transaction: { client: pool(appConnection), kind: 'app' } }), 4);
+    assert.equal(await gate({ transaction: { client: pool(identityConnection), kind: 'identity' } }), 4);
+    for (const change of [{ database: 'other' }, { address: '192.0.2.1/32' }, { port: 5433 }, { clusterId: '1' }, { role: identity.role }, { effectiveRole: app.role }]) {
+        await assert.rejects(gate({ transaction: { client: pool({ ...appConnection, ...change }), kind: 'app' } }), /connection or role mismatch/);
+    }
+    await assert.rejects(gate({ transaction: { client: pool(appConnection), kind: 'identity' } }), /connection or role mismatch/);
+    await assert.rejects(gate({ transaction: { client: pool(appConnection), kind: 'invalid' } }), /Invalid transaction role/);
+    await assert.rejects(gate({ transaction: { client: { query: async () => { throw new Error('connection lost'); } }, kind: 'app' } }), /connection lost/);
+    const results = await Promise.allSettled([
+        gate({ transaction: { client: pool(appConnection), kind: 'app' } }),
+        gate({ transaction: { client: pool({ ...appConnection, clusterId: '1' }), kind: 'app' } }),
+    ]);
+    assert.deepEqual(results.map(result => result.status), ['fulfilled', 'rejected']);
+});
