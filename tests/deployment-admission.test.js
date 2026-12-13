@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { admitDeployment } from '../server/deployment-admission.js';
+import { admitDeployment, createDeploymentAdmission, requireDeploymentAdmission } from '../server/deployment-admission.js';
 
 const target = { database: 'synthetic', address: '127.0.0.1/32', port: 5432, clusterId: '7123456789012345678' };
 const identity = { ...target, role: 'identity_login', identity: true, app: false, identity_member: true, app_member: false, restricted: true };
@@ -53,4 +53,33 @@ test('rejects invalid configuration, unavailable authority and database failures
     await assert.rejects(admitDeployment({ ...config, fetcher: async () => ({ ok: false }) }), /unavailable/);
     await assert.rejects(admitDeployment({ ...config, fetcher: async () => { throw new Error('offline'); } }), /offline/);
     await assert.rejects(admitDeployment({ ...config, appPool: { query: async () => { throw new Error('database offline'); } }, fetcher: reply() }), /database offline/);
+});
+
+test('runtime gate shares concurrent decisions, rejects revocation and prevents generation rollback', async () => {
+    let generation = 4;
+    let available = true;
+    let calls = 0;
+    const revalidate = createDeploymentAdmission({ ...config, fetcher: async (url, request) => {
+        calls++;
+        return available ? reply({ generation })(url, request) : { ok: false };
+    } });
+    await Promise.all([revalidate(), revalidate()]);
+    assert.equal(calls, 1);
+    generation = 5;
+    assert.equal(await revalidate(), 5);
+    available = false;
+    let handled = 0;
+    const handler = requireDeploymentAdmission(() => { handled++; }, revalidate);
+    const res = { setHeader() {}, end() {} };
+    await handler({}, res);
+    assert.equal(res.statusCode, 503);
+    assert.equal(handled, 0);
+    available = true;
+    generation = 4;
+    await handler({}, res);
+    assert.equal(handled, 0);
+    generation = 5;
+    await handler({}, res);
+    assert.equal(handled, 1);
+    assert.equal(calls, 5);
 });

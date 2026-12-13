@@ -1,5 +1,9 @@
 # LearnForge repository review
 
+## 2026-12-13｜P4 PostgreSQL 公鑰指紋與執行中部署授權
+
+PR #33（ad280e4）已合併，CI 49105706259 與 CodeQL 49105706312 成功，合成 PostgreSQL TLS／HTTPS 整合包含正確、錯誤及輪替重疊公鑰指紋。執行中授權原先只在啟動檢查；本輪加入每次 HTTP 請求前重新檢查、失敗回傳 503 與程序內最高世代下限。仍需獨立持久防回滾、正式實例隔離與在途請求撤權策略。
+
 ## 2026-12-13｜P4 PostgreSQL 維護連線 TLS
 
 PR #32（3adb813）已合併，CI 49104814272 的 PostgreSQL TCP 維護 TLS 整合及連線政策測試成功，CodeQL 49104814267 成功。維護腳本強制 TCP verify-full 與 TLS 1.2，保留明確指定的本機 Unix socket。正式維護連線信任根與實例隔離仍待驗收。
