@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDataAccess } from '../server/data-access.js';
+import { createFamilyEnvelope } from '../server/family-envelope.js';
+
+const token = 'a'.repeat(43);
+const scope = {
+    householdId: '20000000-0000-0000-0000-000000000001',
+    learnerId: '30000000-0000-0000-0000-000000000003',
+    subjectId: '40000000-0000-0000-0000-000000000004',
+};
+const ids = Object.values(scope);
+const epoch = '50000000-0000-0000-0000-000000000005';
+const operation = '60000000-0000-0000-0000-000000000006';
+const payload = { subject: { name: 'synthetic-private-material' }, attempts: [], versions: [] };
+
+function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, encrypted: false }, finished = { status: 'ok', revision: 1 }, snapshot, failWrap = false } = {}) {
+    const queries = [];
+    const calls = [];
+    // Synthetic test-only KMS, with independently owned key buffers.
+    const keys = new Map();
+    const familyEnvelope = createFamilyEnvelope({
+        async wrapKey({ householdId, context, key }) {
+            calls.push(['wrap', householdId, context.toString()]);
+            if (failWrap) throw new Error('KMS unavailable');
+            const wrappedKey = Buffer.from(String(keys.size));
+            keys.set(wrappedKey.toString(), { key: Buffer.from(key), householdId, context: Buffer.from(context) });
+            return { keyId: 'synthetic-key', wrappedKey };
+        },
+        async unwrapKey({ householdId, context, keyId, wrappedKey }) {
+            calls.push(['unwrap', householdId, context.toString()]);
+            const record = keys.get(wrappedKey.toString());
+            assert.equal(keyId, 'synthetic-key');
+            assert.equal(householdId, record.householdId);
+            assert.deepEqual(context, record.context);
+            return Buffer.from(record.key);
+        },
+    });
+    const client = {
+        async query(sql, params) {
+            queries.push([sql, params]);
+            if (sql.includes('encrypted_sync_prepare')) return { rows: [{ result: prepared }] };
+            if (sql.includes('encrypted_sync_finish')) return { rows: [{ result: finished }] };
+            if (sql.includes('encrypted_sync_snapshot')) return { rows: [{ result: snapshot }] };
+            return { rows: [] };
+        },
+        release() {},
+    };
+    const data = createDataAccess({ async connect() { return client; } }, { familyEnvelope });
+    return { data, queries, calls, familyEnvelope };
+}
+
+test('encrypted sync transmits an opaque envelope and digest instead of scope plaintext', async () => {
+    const { data, queries, calls, familyEnvelope } = fixture();
+    assert.deepEqual(await data.syncScope(token, ...ids, epoch, operation, 0, payload), { status: 'ok', revision: 1 });
+    const prepare = queries.find(([sql]) => sql.includes('encrypted_sync_prepare'))[1];
+    const finish = queries.find(([sql]) => sql.includes('encrypted_sync_finish'))[1];
+    assert.equal(prepare[6].length, 32);
+    assert.deepEqual(finish.slice(0, 7), prepare);
+    assert.equal(finish[8], true);
+    assert.ok(!JSON.stringify(queries).includes(payload.subject.name));
+    assert.deepEqual(await familyEnvelope.decrypt({ ...scope, revision: 1 }, JSON.parse(finish[7])), payload);
+    assert.equal(calls[0][0], 'wrap');
+    assert.equal(queries.at(-1)[0], 'COMMIT');
+});
+
+test('authorization denial and replay do not invoke KMS or finalize a write', async () => {
+    for (const prepared of [{ status: 'not_found' }, { status: 'unauthenticated' }, { status: 'ok', revision: 1 }, { status: 'operation_mismatch' }]) {
+        const { data, queries, calls } = fixture({ prepared });
+        assert.deepEqual(await data.syncScope(token, ...ids, epoch, operation, 0, payload), prepared);
+        assert.equal(calls.length, 0);
+        assert.ok(!queries.some(([sql]) => sql.includes('encrypted_sync_finish')));
+    }
+});
+
+test('KMS failure rolls back without sending a ciphertext write', async () => {
+    const { data, queries } = fixture({ failWrap: true });
+    await assert.rejects(data.syncScope(token, ...ids, epoch, operation, 0, payload), /KMS unavailable/);
+    assert.equal(queries.at(-1)[0], 'ROLLBACK');
+    assert.ok(!queries.some(([sql]) => sql.includes('encrypted_sync_finish')));
+});
+
+test('encrypted snapshots and replay conflicts decrypt with the stored scope revision', async () => {
+    const snapshot = { status: 'ok', epoch, revision: 2, encrypted: true };
+    const prepared = { ...snapshot, status: 'conflict' };
+    const { data, queries, familyEnvelope } = fixture({ snapshot, prepared });
+    snapshot.payload = await familyEnvelope.encrypt({ ...scope, revision: 2 }, payload);
+    prepared.payload = snapshot.payload;
+    assert.deepEqual(await data.readScope(token, ...ids), { status: 'ok', epoch, revision: 2, payload });
+    const conflict = await data.syncScope(token, ...ids, epoch, operation, 0, payload);
+    assert.equal(conflict.status, 'conflict');
+    assert.equal(conflict.revision, 2);
+    assert.deepEqual(conflict.payload, payload);
+    assert.ok(!queries.some(([sql]) => sql.includes('encrypted_sync_finish')));
+});

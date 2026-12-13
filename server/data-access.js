@@ -1,6 +1,46 @@
 import { sessionDigest } from './identity.js';
+import { createHash } from 'node:crypto';
+import { preservesScopeHistory } from './scope-history.js';
 
-export function createDataAccess(pool, { beforeCommit = async () => {} } = {}) {
+function canonicalJson(value) {
+    if (Array.isArray(value)) return '[' + value.map(canonicalJson).join(',') + ']';
+    if (value !== null && typeof value === 'object') {
+        return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonicalJson(value[key])).join(',') + '}';
+    }
+    return JSON.stringify(value);
+}
+
+export function createDataAccess(pool, { beforeCommit = async () => {}, familyEnvelope } = {}) {
+    async function decodeSnapshot(result, scope) {
+        const { encrypted, ...snapshot } = result;
+        if (encrypted === true) {
+            if (!familyEnvelope) throw new Error('Encrypted scope requires KMS');
+            snapshot.payload = await familyEnvelope.decrypt({ ...scope, revision: snapshot.revision }, snapshot.payload);
+        }
+        return snapshot;
+    }
+    async function encryptedSync(client, scope, epoch, operationId, baseRevision, payload) {
+        const proposed = JSON.parse(JSON.stringify(payload));
+        const digest = createHash('sha256').update(canonicalJson(proposed)).digest();
+        const args = [scope.householdId, scope.learnerId, scope.subjectId, epoch, operationId, baseRevision, digest];
+        const { rows: [row] } = await client.query(
+            'SELECT learnforge.encrypted_sync_prepare($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::bigint,$7::bytea) AS result', args);
+        const prepared = row.result;
+        if (prepared.status !== 'prepared') return decodeSnapshot(prepared, scope);
+        let envelope = null;
+        let historyPreserved = false;
+        if (prepared.revision === baseRevision) {
+            const current = await decodeSnapshot(prepared, scope);
+            historyPreserved = preservesScopeHistory(current.payload, proposed);
+            if (historyPreserved) {
+                envelope = await familyEnvelope.encrypt({ ...scope, revision: baseRevision + 1 }, proposed);
+            }
+        }
+        const { rows: [finished] } = await client.query(
+            'SELECT learnforge.encrypted_sync_finish($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::bigint,$7::bytea,$8::jsonb,$9::boolean) AS result',
+            [...args, envelope === null ? null : JSON.stringify(envelope), historyPreserved]);
+        return decodeSnapshot(finished.result, scope);
+    }
     async function transaction(session, begin, operation) {
         const digest = sessionDigest(session).toString('hex');
         const client = await pool.connect();
@@ -87,11 +127,10 @@ export function createDataAccess(pool, { beforeCommit = async () => {} } = {}) {
         async syncScope(session, householdId, learnerId, subjectId, epoch, operationId, baseRevision, payload) {
             if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new Error('Invalid base revision');
             return transaction(session, 'BEGIN', async client => {
-                const { rows: [row] } = await client.query(
+                const result = familyEnvelope ? await encryptedSync(client, { householdId, learnerId, subjectId }, epoch, operationId, baseRevision, payload) : (await client.query(
                     'SELECT learnforge.sync_scope_epoch($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::bigint, $7::jsonb) AS result',
                     [householdId, learnerId, subjectId, epoch, operationId, baseRevision, JSON.stringify(payload)]
-                );
-                const result = row.result;
+                )).rows[0].result;
                 if (!['unauthenticated', 'not_found', 'invalid', 'operation_mismatch', 'conflict', 'immutable_history', 'resnapshot_required', 'ok'].includes(result?.status)) {
                     throw new Error('Invalid sync result');
                 }
@@ -105,7 +144,8 @@ export function createDataAccess(pool, { beforeCommit = async () => {} } = {}) {
         async readScope(session, householdId, learnerId, subjectId) {
             return transaction(session, 'BEGIN', async client => {
                 const { rows: [row] } = await client.query(
-                    'SELECT learnforge.sync_snapshot($1::uuid, $2::uuid, $3::uuid) AS result',
+                    familyEnvelope ? 'SELECT learnforge.encrypted_sync_snapshot($1::uuid, $2::uuid, $3::uuid) AS result' :
+                        'SELECT learnforge.sync_snapshot($1::uuid, $2::uuid, $3::uuid) AS result',
                     [householdId, learnerId, subjectId]
                 );
                 const result = row.result;
@@ -114,7 +154,7 @@ export function createDataAccess(pool, { beforeCommit = async () => {} } = {}) {
                     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(result.epoch))
                     throw new Error('Invalid scope snapshot');
                 if (!Number.isSafeInteger(result.revision) || result.revision < 0) throw new Error('Invalid scope revision');
-                return result;
+                return decodeSnapshot(result, { householdId, learnerId, subjectId });
             });
         },
         async read(session) {

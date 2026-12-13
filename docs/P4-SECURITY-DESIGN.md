@@ -26,7 +26,7 @@
 
 ### 家庭級信封格式（核心階段）
 
-`server/family-envelope.js` 對每筆科目資料生成獨立 256-bit DEK 與 96-bit nonce，以 AES-256-GCM 加密，AAD 綁定家庭、學習者、科目 UUID 與 revision；KMS adapter 必須依可信家庭金鑰配置包裝及解包 DEK，驗證相同 context 並限制金鑰歸屬。輪替先驗證舊密文，再生成新 DEK 與 nonce、以目前家庭金鑰重新加密。舊備份需要保留其對應金鑰版本。核心測試使用合成 KMS；尚未接入正式 KMS、同步 API 或 PostgreSQL，現有 JSONB 資料仍是明文。
+`server/family-envelope.js` 對每筆科目資料生成獨立 256-bit DEK 與 96-bit nonce，以 AES-256-GCM 加密，AAD 綁定家庭、學習者、科目 UUID 與 revision；KMS adapter 必須依可信家庭金鑰配置包裝及解包 DEK，驗證相同 context 並限制金鑰歸屬。輪替先驗證舊密文，再生成新 DEK 與 nonce、以目前家庭金鑰重新加密。舊備份需要保留其對應金鑰版本。核心測試使用合成 KMS；資料存取層已加入可選的信封加密同步路徑，遷移 026 與 PostgreSQL 回歸測試已加入 CI。正式 KMS、家庭級強制加密、既有明文遷移與加密匯入仍待完成，SQL 尚待實機驗收。
 
 後續整合須將授權及 revision 鎖定與密文更新納入同一交易，將歷史不可變驗證移至受控明文處理邊界；遷移既有明文資料後才可停用原本儲存入口。還原指紋需涵蓋密文與金鑰版本，還原前驗證目前撤權／刪除狀態及權威世代；既有明文備份與 WAL 須依核准保留期限淘汰。
 
