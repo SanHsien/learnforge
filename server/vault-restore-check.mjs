@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { exerciseEncryptedHttpSync } from './vault-http-sync-check.mjs';
 
 function postgres(command, args, input) {
     return execFileSync('sudo', ['-u', 'postgres', command, ...args], {
@@ -46,6 +47,10 @@ export async function exerciseEncryptedRestore({ scope, payload, envelope, servi
             INSERT INTO learnforge.learners(household_id,id) VALUES ('${householdId}','${learnerId}');
             INSERT INTO learnforge.subjects(household_id,learner_id,id) VALUES (${ids});
         `);
+        const syncScope = { ...scope, subjectId: randomUUID() };
+        query(source, `INSERT INTO learnforge.subjects(household_id,learner_id,id)
+            VALUES ('${householdId}','${learnerId}','${syncScope.subjectId}');`);
+        await exerciseEncryptedHttpSync({ database: source, scope: syncScope, service, account, query });
         const result = JSON.parse(query(source, `
             BEGIN;
             SET LOCAL ROLE learnforge_app;
