@@ -85,7 +85,7 @@
 
 ### 權威檢查點讀取服務
 
-以獨立唯讀登入角色設定 LEARNFORGE_CHECKPOINT_READER_DATABASE_URL，並設定 LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN（至少 43 字元的 base64url 隨機憑證；建議使用 32 隨機 bytes）後執行 node server/start-checkpoint-authority.js。預設綁定 127.0.0.1:8789，可用 LEARNFORGE_CHECKPOINT_PORT 調整。每個服務實例僅授權一個 databaseId，POST /checkpoint 驗證 Bearer token、請求大小、資料庫識別及 nonce。資料庫錯誤回傳 503，回應禁止快取。僅在受信任且禁止記錄 Authorization header 的 HTTPS 反向代理後使用；不要直接公開 loopback 服務。代理須限制請求速率、逾時與並行量。寫入憑證不得配置於讀取服務。PR #23（0e637fd）已加入真實 PostgreSQL 與 loopback HTTP 整合驗收（CI 49095752071、CodeQL 49095752060）；正式 TLS 代理及獨立防回滾 floor 維護仍待驗收。
+以獨立唯讀登入角色設定 LEARNFORGE_CHECKPOINT_READER_DATABASE_URL，並設定 LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN（至少 43 字元的 base64url 隨機憑證；建議使用 32 隨機 bytes）後執行 node server/start-checkpoint-authority.js。預設綁定 127.0.0.1:8789，可用 LEARNFORGE_CHECKPOINT_PORT 調整。每個服務實例僅授權一個 databaseId，POST /checkpoint 驗證 Bearer token、請求大小、資料庫識別及 nonce。資料庫錯誤回傳 503，回應禁止快取。可成對設定 LEARNFORGE_CHECKPOINT_TLS_CERT_PATH 與 LEARNFORGE_CHECKPOINT_TLS_KEY_PATH 啟用原生 HTTPS（最低 TLS 1.2）；兩者皆未設定時保留 loopback HTTP，僅能置於受信任且禁止記錄 Authorization header 的 HTTPS 反向代理後使用。設定不完整或憑證無效時啟動失敗。不要直接公開 loopback 服務。代理須限制請求速率、逾時與並行量。寫入憑證不得配置於讀取服務。PR #23（0e637fd）已加入真實 PostgreSQL 與 loopback HTTP 整合驗收（CI 49095752071、CodeQL 49095752060）；正式 TLS 代理及獨立防回滾 floor 維護仍待驗收。
 
 PR #21（32d7a8a）已完成獨立 PostgreSQL 儲存及原子版本競爭、角色權限回歸，CI 49094103289 與 CodeQL 49094103268 成功。HTTP 入口新增合成 loopback 回歸，使用模擬 PostgreSQL adapter。
 
@@ -97,6 +97,9 @@ PR #21（32d7a8a）已完成獨立 PostgreSQL 儲存及原子版本競爭、角�
 身分服務啟動前必須設定 `LEARNFORGE_DEPLOYMENT_AUTHORITY_URL`（HTTPS）、`LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN`（獨立的至少 43 字元 base64url 憑證）、`LEARNFORGE_DEPLOYMENT_INSTANCE_ID`、`LEARNFORGE_CHECKPOINT_DATABASE_ID` 與 `LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION`。兩個 PostgreSQL 連線必須回報相同資料庫名稱、伺服器位址與連接埠，使用不同且分離的服務角色。啟動入口以 POST 向部署權威送出 databaseId、instanceId、隨機 nonce 與 target（database、address、port）；只有 admitted=true、相同識別及 nonce、相同 target、且 generation 為不低於可信下限的正安全整數時才開始 OIDC 初始化與監聽。缺設定、連線錯誤、拒絕或權威不可用均停止啟動。
 
 部署權威須由獨立可信控制面管理，並能獨立驗證實際資料庫實例、還原程序與來源隔離；單純比對名稱、位址或回傳請求欄位無法識別同位址的舊快照。現有入口只驗證啟動時的決策，不提供執行中租約撤銷或防止連線池後續重新導向；正式部署須有不可回滾的世代來源、固定連線路由、可信實例識別和流量隔離，並在還原前停止舊服務。已提供開發版部署權威服務，正式實例證明與 TLS 驗收仍待完成，不得因此開放公開服務。合成 Node 回歸涵蓋匹配決策、角色／目標不符、舊世代、nonce 不符與權威故障。
-開發版權威：先在獨立 authority DB 套用 server/deployment-authority.sql。管理者在確認來源隔離、實例識別與 checkpoint 世代後，登錄唯一 databaseId 的 instanceId、generation、資料庫名稱、位址與連接埠；移除登錄即拒絕後續啟動，checkpoint 世代更新也會使舊登錄失效。讀取角色僅能查詢與目前世代相符的 view。設定 LEARNFORGE_DEPLOYMENT_READER_DATABASE_URL（獨立唯讀登入）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_DEPLOYMENT_INSTANCE_ID、LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN，執行 node server/start-deployment-authority.js（預設 loopback 8790，需受信任 HTTPS 代理）。登錄由控制面管理；此實作仍仰賴操作方證明實例和隔離，不能識別同位址替換的資料庫，也不能防止權威 DB 管理者回滾。禁止公開部署。
+開發版權威：先在獨立 authority DB 套用 server/deployment-authority.sql。管理者在確認來源隔離、實例識別與 checkpoint 世代後，登錄唯一 databaseId 的 instanceId、generation、資料庫名稱、位址與連接埠；移除登錄即拒絕後續啟動，checkpoint 世代更新也會使舊登錄失效。讀取角色僅能查詢與目前世代相符的 view。設定 LEARNFORGE_DEPLOYMENT_READER_DATABASE_URL（獨立唯讀登入）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_DEPLOYMENT_INSTANCE_ID、LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN，執行 node server/start-deployment-authority.js（預設 loopback 8790；成對設定 LEARNFORGE_DEPLOYMENT_TLS_CERT_PATH 與 LEARNFORGE_DEPLOYMENT_TLS_KEY_PATH 可啟用原生 HTTPS，否則需受信任 HTTPS 代理）。登錄由控制面管理；此實作仍仰賴操作方證明實例和隔離，不能識別同位址替換的資料庫，也不能防止權威 DB 管理者回滾。禁止公開部署。
 
 PR #25（da63c80）已通過 PostgreSQL 整合 CI 49098144687 與 CodeQL 49098144654。啟動檢查另要求登入角色與 session_user 一致、排除可達高權限角色及跨服務成員資格。合成 PostgreSQL 回歸已加入，待 CI 執行；正式環境仍須限制資料庫物件所有權與直接授權。
+
+
+2026-12-13：PR #26（cc0e70c）登入角色強化已合併，CI 49098897427 與 CodeQL 49098897435 成功。兩個權威服務新增原生 HTTPS 入口，合成 PostgreSQL 整合測試改用臨時憑證與原生 fetch，涵蓋可信憑證、錯誤主機名、不可信憑證及世代拒絕。整合 CI 尚待執行；正式部署憑證、代理、來源隔離與獨立世代下限仍待驗收。

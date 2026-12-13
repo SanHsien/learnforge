@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createAuthorityServer } from './authority-server.js';
 import pg from 'pg';
 import { createPostgresCheckpointStore } from './checkpoint-postgres.js';
 import { createCheckpointHandler } from './checkpoint-http.js';
@@ -18,7 +18,10 @@ async function main() {
             token: process.env.LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN,
         });
         await reader.query('SELECT 1 FROM checkpoint_authority.checkpoints LIMIT 1');
-        const server = createServer(handler);
+        const server = createAuthorityServer(handler, {
+            certPath: process.env.LEARNFORGE_CHECKPOINT_TLS_CERT_PATH,
+            keyPath: process.env.LEARNFORGE_CHECKPOINT_TLS_KEY_PATH,
+        });
         server.requestTimeout = 10000;
         server.headersTimeout = 5000;
         await new Promise((resolve, reject) => {
