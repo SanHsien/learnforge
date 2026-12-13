@@ -7,7 +7,7 @@ INSERT INTO learnforge.accounts VALUES
 INSERT INTO learnforge.sessions(token_digest,account_id,expires_at) VALUES
  (decode(repeat('81',32),'hex'),'10000000-0000-0000-0000-000000000081',now()+interval '1 hour'),
  (decode(repeat('82',32),'hex'),'10000000-0000-0000-0000-000000000082',now()+interval '1 hour');
-INSERT INTO learnforge.households VALUES ('40000000-0000-0000-0000-000000000081');
+INSERT INTO learnforge.households(id,encryption_required) VALUES ('40000000-0000-0000-0000-000000000081',false);
 INSERT INTO learnforge.memberships(household_id,account_id,role) VALUES
  ('40000000-0000-0000-0000-000000000081','10000000-0000-0000-0000-000000000081','owner');
 

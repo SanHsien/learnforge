@@ -22,7 +22,7 @@ cleanup() {
     rm -rf "$tmp"
 }
 trap cleanup EXIT
-query "INSERT INTO learnforge.households VALUES ('$home'); INSERT INTO learnforge.memberships(household_id,account_id,role) VALUES ('$home','$owner','owner'),('$home','$member','guardian');" >/dev/null
+query "INSERT INTO learnforge.households(id,encryption_required) VALUES ('$home',false); INSERT INTO learnforge.memberships(household_id,account_id,role) VALUES ('$home','$owner','owner'),('$home','$member','guardian');" >/dev/null
 mkfifo "$tmp/commands"
 exec 3<>"$tmp/commands"
 "${psql_cmd[@]}" <"$tmp/commands" >"$tmp/rotation.log" 2>&1 3>&- &

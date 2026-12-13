@@ -2,7 +2,7 @@
 
 ## 2026-12-13｜P4 家庭資料加密
 
-PR #39 (55713dc) merged; CI 49115317673 and CodeQL 49115317574 passed. Fixed a mutable scope during asynchronous key rotation (982fb4c, 2026-12-13); focused regression 3/3 passed. Encrypted persistence (73bb1ac), household migration (f9312ba), and encrypted import (6f547b6) implemented 2026-12-13; PR #41 CI 49128128647 and CodeQL 49128128643 passed at 6f547b6. Vault Transit adapter and startup injection implemented 2026-12-13; synthetic transport tests 3/3 passed. Live KMS, migration entry point, default enforcement for new households and restore acceptance remain pending.
+PR #39 (55713dc) merged; CI 49115317673 and CodeQL 49115317574 passed. Fixed a mutable scope during asynchronous key rotation (982fb4c, 2026-12-13); focused regression 3/3 passed. Encrypted persistence (73bb1ac), household migration (f9312ba), and encrypted import (6f547b6) implemented 2026-12-13; PR #41 CI 49128128647 and CodeQL 49128128643 passed at 6f547b6. Vault Transit adapter and startup injection implemented 2026-12-13; synthetic transport tests 3/3 passed. Owner-only migration API implemented in 9f1f4fd (2026-12-13). Migration 029 defaults new households to encrypted scopes and preserves existing migration state; PostgreSQL CI pending. Live KMS and restore acceptance remain pending.
 
 ## 2026-12-13｜P4 PostgreSQL 公鑰指紋與執行中部署授權
 

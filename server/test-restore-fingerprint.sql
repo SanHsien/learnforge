@@ -13,7 +13,7 @@ DECLARE
 BEGIN
     INSERT INTO learnforge.accounts VALUES
         (owner_id,'synthetic','restore-owner'), (invitee,'synthetic','restore-invitee');
-    INSERT INTO learnforge.households VALUES (home);
+    INSERT INTO learnforge.households(id,encryption_required) VALUES (home,false);
     INSERT INTO learnforge.memberships(household_id,account_id,role) VALUES (home,owner_id,'owner');
     INSERT INTO learnforge.learners(household_id,id) VALUES (home,learner);
     INSERT INTO learnforge.sessions(token_digest,account_id,expires_at)

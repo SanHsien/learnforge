@@ -9,6 +9,8 @@ INSERT INTO learnforge.sessions(token_digest,account_id,expires_at) VALUES
  (decode(repeat('31',32),'hex'),'10000000-0000-0000-0000-000000000031',now()+interval '1 hour'),
  (decode(repeat('32',32),'hex'),'10000000-0000-0000-0000-000000000032',now()+interval '1 hour'),
  (decode(repeat('33',32),'hex'),'10000000-0000-0000-0000-000000000033',now()+interval '1 hour');
+INSERT INTO learnforge.households(id,encryption_required) VALUES ('40000000-0000-0000-0000-000000000031',false);
+INSERT INTO learnforge.memberships(household_id,account_id,role) VALUES ('40000000-0000-0000-0000-000000000031','10000000-0000-0000-0000-000000000031','owner');
 SET LOCAL ROLE learnforge_app;
 DO $$
 DECLARE
@@ -25,7 +27,8 @@ DECLARE
     invitation uuid;
 BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('31',32),true);
-    home := learnforge.create_household();
+    -- A legacy household is seeded by the database administrator above.
+    home := '40000000-0000-0000-0000-000000000031';
     scope := jsonb_build_object('subject',jsonb_build_object('id',subject,'learnerId',first_learner,'name','Math'),
         'versions','[]'::jsonb,'attempts','[]'::jsonb);
     groups := jsonb_build_array(

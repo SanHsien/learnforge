@@ -28,6 +28,14 @@ BEGIN
     other_learner := learnforge.create_learner(other_home);
     PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
     home := learnforge.create_household();
+    IF learnforge.prepare_household_encryption(home) IS DISTINCT FROM jsonb_build_object('status','ok','required',true,'scopes','[]'::jsonb) THEN
+        RAISE EXCEPTION 'New household does not require encryption';
+    END IF;
+    BEGIN
+        PERFORM learnforge.import_household(home,'[]'::jsonb);
+        RAISE EXCEPTION 'New household accepted plaintext import';
+    EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+    END;
     learner := learnforge.create_learner(home);
     second_learner := learnforge.create_learner(home);
     IF home IS NULL OR learner IS NULL OR other_home IS NULL OR other_learner IS NULL
