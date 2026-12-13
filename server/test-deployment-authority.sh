@@ -51,6 +51,21 @@ try {
         fetcher: (_, options) => fetch(endpoint, options),
     };
     await admitDeployment(config);
+    for (const privilege of ['BYPASSRLS', 'CREATEDB', 'CREATEROLE', 'REPLICATION', 'SUPERUSER']) {
+        admin(`ALTER ROLE learnforge_ci_admission_app ${privilege}`);
+        try {
+            await assert.rejects(admitDeployment(config), /role mismatch/);
+        } finally {
+            admin(`ALTER ROLE learnforge_ci_admission_app NO${privilege}`);
+        }
+    }
+    admin('GRANT learnforge_identity_backend TO learnforge_ci_admission_app');
+    try {
+        await assert.rejects(admitDeployment(config), /role mismatch/);
+    } finally {
+        admin('REVOKE learnforge_identity_backend FROM learnforge_ci_admission_app');
+    }
+    await admitDeployment(config);
     await assert.rejects(admitDeployment({ ...config, instanceId: 'other' }), /unavailable/);
     await assert.rejects(admitDeployment({ ...config, minimumGeneration: 2 }), /denied/);
     assert.equal(admin("SELECT checkpoint_authority.advance('synthetic_admission',1,repeat('b',64))"), 't');

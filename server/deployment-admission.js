@@ -12,11 +12,23 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
     const query = `SELECT current_database() AS database, inet_server_addr()::text AS address,
         inet_server_port() AS port, current_user AS role,
         pg_has_role(current_user, 'learnforge_app', 'USAGE') AS app,
-        pg_has_role(current_user, 'learnforge_identity_backend', 'USAGE') AS identity`;
+        pg_has_role(current_user, 'learnforge_identity_backend', 'USAGE') AS identity,
+        pg_has_role(current_user, 'learnforge_app', 'MEMBER') AS app_member,
+        pg_has_role(current_user, 'learnforge_identity_backend', 'MEMBER') AS identity_member,
+        (current_user = session_user AND r.rolcanlogin AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_roles AS reachable
+            WHERE pg_has_role(r.oid, reachable.oid, 'MEMBER')
+            AND (reachable.rolsuper OR reachable.rolbypassrls OR reachable.rolcreatedb
+                OR reachable.rolcreaterole OR reachable.rolreplication)
+        )) AS restricted
+        FROM pg_catalog.pg_roles AS r WHERE r.rolname = current_user`;
     const [identity, app] = await Promise.all([identityPool.query(query), appPool.query(query)]).then(results => results.map(result => result.rows[0]));
     if (!identity || !app || !identity.address || !identity.port || identity.database !== app.database ||
         identity.address !== app.address || identity.port !== app.port || identity.role === app.role ||
-        identity.identity !== true || identity.app !== false || app.app !== true || app.identity !== false) {
+        identity.identity !== true || identity.app !== false || app.app !== true || app.identity !== false ||
+        identity.restricted !== true || app.restricted !== true ||
+        identity.app_member !== false || identity.identity_member !== true ||
+        app.identity_member !== false || app.app_member !== true) {
         throw new Error('Database connection or role mismatch');
     }
     const nonce = randomBytes(32).toString('hex');

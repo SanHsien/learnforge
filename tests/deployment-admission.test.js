@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { admitDeployment } from '../server/deployment-admission.js';
 
 const target = { database: 'synthetic', address: '127.0.0.1/32', port: 5432 };
-const identity = { ...target, role: 'identity_login', identity: true, app: false };
-const app = { ...target, role: 'app_login', identity: false, app: true };
+const identity = { ...target, role: 'identity_login', identity: true, app: false, identity_member: true, app_member: false, restricted: true };
+const app = { ...target, role: 'app_login', identity: false, app: true, identity_member: false, app_member: true, restricted: true };
 const pool = row => ({ query: async () => ({ rows: [row] }) });
 const config = {
     url: 'https://authority.example/admission', token: 'x'.repeat(43), databaseId: 'synthetic',
@@ -33,7 +33,7 @@ test('accepts a fresh matching deployment decision with isolated roles', async (
 });
 
 test('rejects mismatched databases, addresses and excessive role membership before contacting authority', async () => {
-    for (const row of [{ ...app, database: 'other' }, { ...app, address: '192.0.2.1/32' }, { ...app, port: 5433 }, { ...app, identity: true }, { ...app, app: false }, { ...app, role: identity.role }]) {
+    for (const row of [{ ...app, database: 'other' }, { ...app, address: '192.0.2.1/32' }, { ...app, port: 5433 }, { ...app, identity: true }, { ...app, app: false }, { ...app, role: identity.role }, { ...app, restricted: false }, { ...app, identity_member: true }, { ...app, app_member: false }]) {
         let contacted = false;
         await assert.rejects(admitDeployment({ ...config, appPool: pool(row), fetcher: async () => { contacted = true; } }), /role mismatch/);
         assert.equal(contacted, false);
