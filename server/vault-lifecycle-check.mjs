@@ -21,7 +21,7 @@ async function request(token, method, path, body, expected = 200) {
         headers: { 'X-Vault-Token': token, 'Content-Type': 'application/json' },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
-    assert.equal(response.status, expected, method + ' ' + path);
+    assert.ok([expected].flat().includes(response.status), method + ' ' + path + ': HTTP ' + response.status);
     return response.status === 200 ? response.json() : undefined;
 }
 
@@ -31,8 +31,12 @@ let policyCreated = false;
 try {
     await request(operator, 'POST', 'transit/keys/' + name, {
         type: 'aes256-gcm96', derived: true, exportable: false, allow_plaintext_backup: false,
-    }, 204);
+    }, [200, 204]);
     keyCreated = true;
+    const metadata = (await request(operator, 'GET', 'transit/keys/' + name)).data;
+    assert.equal(metadata.derived, true);
+    assert.equal(metadata.exportable, false);
+    assert.equal(metadata.allow_plaintext_backup, false);
     const policyText = ['encrypt', 'decrypt'].map(operation =>
         'path "transit/' + operation + '/' + name + '" { capabilities = ["update"] }'
     ).join('\n');
@@ -55,12 +59,11 @@ try {
     await request(appToken, 'GET', 'transit/export/encryption-key/' + name, undefined, 403);
     await request(appToken, 'GET', 'transit/backup/' + name, undefined, 403);
     await request(appToken, 'DELETE', 'transit/keys/' + name, undefined, 403);
-    await request(operator, 'POST', 'transit/keys/' + name + '/rotate', {}, 204);
+    await request(operator, 'POST', 'transit/keys/' + name + '/rotate', {}, [200, 204]);
     const newEnvelope = await service.rotate(scope, oldEnvelope);
     assert.match(Buffer.from(newEnvelope.wrappedKey, 'base64').toString(), /^vault:v2:/);
     assert.deepEqual(await service.decrypt(scope, oldEnvelope), payload);
     assert.deepEqual(await service.decrypt(scope, newEnvelope), payload);
-    console.log('Vault Transit lifecycle checks passed');
 } finally {
     try {
         if (appToken) await request(operator, 'POST', 'auth/token/revoke', { token: appToken }, 204);
@@ -69,9 +72,10 @@ try {
             if (policyCreated) await request(operator, 'DELETE', 'sys/policies/acl/' + policy, undefined, 204);
         } finally {
             if (keyCreated) {
-                await request(operator, 'POST', 'transit/keys/' + name + '/config', { deletion_allowed: true }, 204);
+                await request(operator, 'POST', 'transit/keys/' + name + '/config', { deletion_allowed: true }, [200, 204]);
                 await request(operator, 'DELETE', 'transit/keys/' + name, undefined, 204);
             }
         }
     }
 }
+console.log('Vault Transit lifecycle checks passed');
