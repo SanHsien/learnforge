@@ -2,7 +2,7 @@
 
 ## 2026-12-14｜P4 清理排程與告警
 
-批次上限警告及未到期資料保留（d22fa69，2026-12-14）已通過 PostgreSQL CI 49138887699；systemd 失敗事件、journal error 與 timer 啟動（415f0db，2026-12-14）已通過隔離 Linux CI 49139255982、CodeQL 49139255950。正式部署登入身分、正常排程執行與外部告警送達仍待驗收。
+批次上限警告及未到期資料保留（d22fa69，2026-12-14）已通過 PostgreSQL CI 49138887699；systemd 失敗事件、journal error 與 timer 啟動（415f0db，2026-12-14）已通過隔離 Linux CI 49139255982、CodeQL 49139255950。正式部署登入身分、正常排程執行與外部告警送達仍待驗收。隔離 OIDC HTTPS discovery、token、JWKS、授權碼重放拒絕及 PostgreSQL TLS session 核發／撤銷（46bda29，2026-12-14）已通過 CI 49140804834、CodeQL 49140804874；正式外部供應商、瀏覽器回呼及同步端到端仍待驗收。
 
 ## 2026-12-13｜P4 家庭資料加密
 
