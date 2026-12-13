@@ -1,5 +1,9 @@
 # LearnForge repository review
 
+## 2026-12-13｜P4 PostgreSQL 叢集識別權限
+
+CI 49102346456 發現 PostgreSQL 預設允許直接執行 pg_control_system()，修復 39ffe60 於應用資料庫撤銷 PUBLIC EXECUTE，保留受限 SECURITY DEFINER 入口。新 PostgreSQL CI 待驗。
+
 ## 2026-12-12｜Linux cgroup 測試競爭
 
 CI 48962325060 的 watchdog 回歸在 PID marker 尚未寫完時讀到空字串；修復 d198113 改為暫存檔寫完後原子替換。Windows 語法檢查通過，Linux delegated cgroup 實測待新 CI。
