@@ -6,7 +6,8 @@ CREATE TABLE checkpoint_authority.deployments (
     generation bigint NOT NULL CHECK (generation BETWEEN 1 AND 9007199254740991),
     database_name text NOT NULL CHECK (length(database_name) BETWEEN 1 AND 128),
     server_address text NOT NULL CHECK (length(server_address) BETWEEN 1 AND 128),
-    server_port integer NOT NULL CHECK (server_port BETWEEN 1 AND 65535)
+    server_port integer NOT NULL CHECK (server_port BETWEEN 1 AND 65535),
+    cluster_id text NOT NULL CHECK (cluster_id ~ '^[1-9][0-9]{0,19}$')
 );
 CREATE VIEW checkpoint_authority.current_deployments AS
 SELECT d.* FROM checkpoint_authority.deployments d

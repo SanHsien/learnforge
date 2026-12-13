@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const digest = value => createHash('sha256').update(value).digest();
 const validTarget = value => value && typeof value === 'object' && !Array.isArray(value) &&
-    Object.keys(value).length === 3 && typeof value.database === 'string' &&
+    Object.keys(value).length === 4 && typeof value.clusterId === 'string' && /^[1-9][0-9]{0,19}$/.test(value.clusterId) && typeof value.database === 'string' &&
     value.database.length > 0 && value.database.length <= 128 &&
     typeof value.address === 'string' && value.address.length > 0 && value.address.length <= 128 &&
     Number.isInteger(value.port) && value.port >= 1 && value.port <= 65535;
@@ -51,17 +51,17 @@ export function createDeploymentAuthorityHandler({ reader, databaseId, instanceI
         if (input.databaseId !== databaseId || input.instanceId !== instanceId) return send(403);
         try {
             const result = await reader.query(
-                'SELECT database_name AS database, server_address AS address, server_port AS port, generation FROM checkpoint_authority.current_deployments WHERE database_id = $1 AND instance_id = $2',
+                'SELECT database_name AS database, server_address AS address, server_port AS port, cluster_id AS "clusterId", generation FROM checkpoint_authority.current_deployments WHERE database_id = $1 AND instance_id = $2',
                 [databaseId, instanceId],
             );
             const row = result.rows[0];
             const generation = Number(row?.generation);
             if (!row || !Number.isSafeInteger(generation) || generation < 1 ||
                 row.database !== input.target.database || row.address !== input.target.address ||
-                row.port !== input.target.port) return send(403);
+                row.port !== input.target.port || row.clusterId !== input.target.clusterId) return send(403);
             return send(200, {
                 admitted: true, databaseId, instanceId, nonce: input.nonce, generation,
-                target: { database: row.database, address: row.address, port: row.port },
+                target: { database: row.database, address: row.address, port: row.port, clusterId: row.clusterId },
             });
         } catch {
             return send(503);

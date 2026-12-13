@@ -9,7 +9,7 @@ test('deployment authority denies unregistered or changed targets and binds the 
     const databaseId = 'synthetic';
     const instanceId = 'deployment_1';
     const token = 'a'.repeat(43);
-    const target = { database: 'synthetic', address: '127.0.0.1/32', port: 5432 };
+    const target = { database: 'synthetic', address: '127.0.0.1/32', port: 5432, clusterId: '7123456789012345678' };
     let row = { ...target, generation: '4' };
     let offline = false;
     let reads = 0;
@@ -34,12 +34,15 @@ test('deployment authority denies unregistered or changed targets and binds the 
     assert.equal((await post({ ...valid, nonce: 'invalid' })).status, 400);
     assert.equal((await post(valid, { body: 'x'.repeat(1025) })).status, 413);
     assert.equal(reads, 0);
+    assert.equal((await post({ ...valid, target: { ...target, clusterId: undefined } })).status, 400);
+    assert.equal((await post({ ...valid, target: { ...target, clusterId: 123 } })).status, 400);
     const response = await post(valid);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.deepEqual(await response.json(), { ...valid, admitted: true, generation: 4 });
     assert.equal((await post({ ...valid, target: { ...target, port: 5433 } })).status, 403);
 
+    assert.equal((await post({ ...valid, target: { ...target, clusterId: "1" } })).status, 403);
     const pool = role => ({ query: async () => ({ rows: [{ ...target, role, app: role === 'app', identity: role === 'identity', app_member: role === 'app', identity_member: role === 'identity', restricted: true }] }) });
     const config = {
         url: 'https://authority.example/admission', token, databaseId, instanceId,
