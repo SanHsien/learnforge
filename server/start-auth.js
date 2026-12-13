@@ -3,6 +3,7 @@ import pg from 'pg';
 import { createIdentityService } from './identity.js';
 import { createAuthHandler } from './auth-http.js';
 import { createDataAccess } from './data-access.js';
+import { admitDeployment } from './deployment-admission.js';
 
 const required = name => {
     const value = process.env[name];
@@ -22,6 +23,15 @@ async function main() {
     appPool.on('error', () => console.error('Application database connection failed'));
     pool.on('error', () => console.error('Identity database connection failed'));
     try {
+        const floor = required('LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION');
+        if (!/^[1-9][0-9]*$/.test(floor)) throw new Error('Invalid trusted generation floor');
+        await admitDeployment({
+            url: required('LEARNFORGE_DEPLOYMENT_AUTHORITY_URL'),
+            token: required('LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN'),
+            databaseId: required('LEARNFORGE_CHECKPOINT_DATABASE_ID'),
+            instanceId: required('LEARNFORGE_DEPLOYMENT_INSTANCE_ID'),
+            minimumGeneration: Number(floor), identityPool: pool, appPool,
+        });
         const identity = await createIdentityService({
             issuer: required('LEARNFORGE_OIDC_ISSUER'),
             clientId: required('LEARNFORGE_OIDC_CLIENT_ID'),

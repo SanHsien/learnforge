@@ -85,10 +85,15 @@
 
 ### 權威檢查點讀取服務
 
-以獨立唯讀登入角色設定 LEARNFORGE_CHECKPOINT_READER_DATABASE_URL，並設定 LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN（至少 43 字元的 base64url 隨機憑證；建議使用 32 隨機 bytes）後執行 node server/start-checkpoint-authority.js。預設綁定 127.0.0.1:8789，可用 LEARNFORGE_CHECKPOINT_PORT 調整。每個服務實例僅授權一個 databaseId，POST /checkpoint 驗證 Bearer token、請求大小、資料庫識別及 nonce。資料庫錯誤回傳 503，回應禁止快取。僅在受信任且禁止記錄 Authorization header 的 HTTPS 反向代理後使用；不要直接公開 loopback 服務。代理須限制請求速率、逾時與並行量。寫入憑證不得配置於讀取服務。真實 PostgreSQL HTTP 整合、TLS 代理及防回滾 floor 維護尚待驗收。
+以獨立唯讀登入角色設定 LEARNFORGE_CHECKPOINT_READER_DATABASE_URL，並設定 LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN（至少 43 字元的 base64url 隨機憑證；建議使用 32 隨機 bytes）後執行 node server/start-checkpoint-authority.js。預設綁定 127.0.0.1:8789，可用 LEARNFORGE_CHECKPOINT_PORT 調整。每個服務實例僅授權一個 databaseId，POST /checkpoint 驗證 Bearer token、請求大小、資料庫識別及 nonce。資料庫錯誤回傳 503，回應禁止快取。僅在受信任且禁止記錄 Authorization header 的 HTTPS 反向代理後使用；不要直接公開 loopback 服務。代理須限制請求速率、逾時與並行量。寫入憑證不得配置於讀取服務。PR #23（0e637fd）已加入真實 PostgreSQL 與 loopback HTTP 整合驗收（CI 49095752071、CodeQL 49095752060）；正式 TLS 代理及獨立防回滾 floor 維護仍待驗收。
 
 PR #21（32d7a8a）已完成獨立 PostgreSQL 儲存及原子版本競爭、角色權限回歸，CI 49094103289 與 CodeQL 49094103268 成功。HTTP 入口新增合成 loopback 回歸，使用模擬 PostgreSQL adapter。
 
 ## 受控檢查點發布
 
 部署維護者在所有來源寫入停止後，使用獨立 writer 登入角色設定 `LEARNFORGE_CHECKPOINT_WRITER_DATABASE_URL`，並以可信部署配置指定 `PGDATABASE`、`LEARNFORGE_CHECKPOINT_SOURCE_DATABASE`、`LEARNFORGE_CHECKPOINT_DATABASE_ID` 與 `LEARNFORGE_CHECKPOINT_EXPECTED_GENERATION`（首次發布為 0）。執行 `LEARNFORGE_SOURCE_QUIESCED=yes bash server/publish-restore-checkpoint.sh`，成功時只輸出新世代。來源擷取成功後才進行 CAS；世代衝突或擷取錯誤均中止。來源主機、資料庫名稱及 ID 的映射須由維護者保護；停寫聲明須由部署流程保證。發布成功後須更新獨立可信世代下限；正式環境仍須驗證防回滾與 TLS 整合。聚焦 Node 測試涵蓋合法輸入、格式拒絕與 CAS 衝突。
+### 部署啟動授權
+
+身分服務啟動前必須設定 `LEARNFORGE_DEPLOYMENT_AUTHORITY_URL`（HTTPS）、`LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN`（獨立的至少 43 字元 base64url 憑證）、`LEARNFORGE_DEPLOYMENT_INSTANCE_ID`、`LEARNFORGE_CHECKPOINT_DATABASE_ID` 與 `LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION`。兩個 PostgreSQL 連線必須回報相同資料庫名稱、伺服器位址與連接埠，使用不同且分離的服務角色。啟動入口以 POST 向部署權威送出 databaseId、instanceId、隨機 nonce 與 target（database、address、port）；只有 admitted=true、相同識別及 nonce、相同 target、且 generation 為不低於可信下限的正安全整數時才開始 OIDC 初始化與監聽。缺設定、連線錯誤、拒絕或權威不可用均停止啟動。
+
+部署權威須由獨立可信控制面管理，並能獨立驗證實際資料庫實例、還原程序與來源隔離；單純比對名稱、位址或回傳請求欄位無法識別同位址的舊快照。現有入口只驗證啟動時的決策，不提供執行中租約撤銷或防止連線池後續重新導向；正式部署須有不可回滾的世代來源、固定連線路由、可信實例識別和流量隔離，並在還原前停止舊服務。尚無正式部署權威實例與 TLS 驗收，不得因此開放公開服務。合成 Node 回歸涵蓋匹配決策、角色／目標不符、舊世代、nonce 不符與權威故障。
