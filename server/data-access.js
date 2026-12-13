@@ -91,6 +91,32 @@ export function createDataAccess(pool, { beforeCommit = async () => {}, familyEn
             });
         },
         async importHousehold(session, householdId, groups) {
+            if (familyEnvelope) {
+                return transaction(session, 'BEGIN', async client => {
+                    const { rows: [row] } = await client.query(
+                        'SELECT learnforge.prepare_household_import($1::uuid) AS result', [householdId]);
+                    const prepared = row.result;
+                    if (['forbidden', 'unauthenticated'].includes(prepared.status)) return { status: prepared.status };
+                    if (prepared.status !== 'ok') throw new Error('Invalid import authorization');
+                    const encryptedGroups = [];
+                    for (const { learner, scopes } of groups) {
+                        const encryptedScopes = [];
+                        for (const payload of scopes) {
+                            const { id, learnerId, name } = payload.subject;
+                            if (learnerId !== learner.id) throw new Error('Invalid scope learner');
+                            const envelope = await familyEnvelope.encrypt({ householdId, learnerId, subjectId: id, revision: 1 }, payload);
+                            encryptedScopes.push({ subject: { id, learnerId, name }, envelope });
+                        }
+                        encryptedGroups.push({ learner: { id: learner.id, name: learner.name }, scopes: encryptedScopes });
+                    }
+                    const { rows: [finished] } = await client.query(
+                        'SELECT learnforge.import_encrypted_household($1::uuid,$2::jsonb) AS result',
+                        [householdId, JSON.stringify(encryptedGroups)]);
+                    if (finished.result.status !== 'created') throw new Error('Encrypted import finalization failed');
+                    return finished.result;
+                });
+            }
+
             return write(session, 'SELECT learnforge.import_household($1::uuid, $2::jsonb) AS result',
                 [householdId, JSON.stringify(groups)]);
         },

@@ -14,7 +14,7 @@ const epoch = '50000000-0000-0000-0000-000000000005';
 const operation = '60000000-0000-0000-0000-000000000006';
 const payload = { subject: { name: 'synthetic-private-material' }, attempts: [], versions: [] };
 
-function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, encrypted: false }, finished = { status: 'ok', revision: 1 }, snapshot, migrationPrepared, migrationFinished = { status: 'ok' }, failWrap = false } = {}) {
+function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, encrypted: false }, finished = { status: 'ok', revision: 1 }, snapshot, migrationPrepared, migrationFinished = { status: 'ok' }, importPrepared = { status: 'ok', required: true }, importFinished = { status: 'created', groups: [{ learnerId: scope.learnerId, subjectIds: [scope.subjectId] }] }, failWrap = false } = {}) {
     const queries = [];
     const calls = [];
     // Synthetic test-only KMS, with independently owned key buffers.
@@ -39,6 +39,8 @@ function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, 
     const client = {
         async query(sql, params) {
             queries.push([sql, params]);
+            if (sql.includes('prepare_household_import')) return { rows: [{ result: importPrepared }] };
+            if (sql.includes('import_encrypted_household')) return { rows: [{ result: importFinished }] };
             if (sql.includes('prepare_household_encryption')) return { rows: [{ result: migrationPrepared }] };
             if (sql.includes('finish_household_encryption')) return { rows: [{ result: migrationFinished }] };
             if (sql.includes('encrypted_sync_prepare')) return { rows: [{ result: prepared }] };
@@ -122,4 +124,37 @@ test('household migration authorizes before KMS and rolls back on encryption fai
     await assert.rejects(failure.data.enableHouseholdEncryption(token, scope.householdId), /KMS unavailable/);
     assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
     assert.ok(!failure.queries.some(([sql]) => sql.includes('finish_household_encryption')));
+});
+const importPayload = {
+    subject: { id: scope.subjectId, learnerId: scope.learnerId, name: 'Subject' },
+    attempts: [{ private: 'synthetic-private-import' }],
+    versions: [],
+};
+const importGroups = [{ learner: { id: scope.learnerId, name: 'Learner' }, scopes: [importPayload] }];
+
+test('encrypted import sends only metadata and revision-one ciphertext', async () => {
+    const { data, queries, familyEnvelope } = fixture();
+    assert.deepEqual(await data.importHousehold(token, scope.householdId, importGroups),
+        { status: 'created', groups: [{ learnerId: scope.learnerId, subjectIds: [scope.subjectId] }] });
+    const [group] = JSON.parse(queries.find(([sql]) => sql.includes('import_encrypted_household'))[1][1]);
+    assert.deepEqual(group.learner, importGroups[0].learner);
+    assert.deepEqual(group.scopes[0].subject, importPayload.subject);
+    assert.deepEqual(Object.keys(group.scopes[0]).sort(), ['envelope', 'subject']);
+    assert.ok(!JSON.stringify(queries).includes('synthetic-private-import'));
+    assert.deepEqual(await familyEnvelope.decrypt({ ...scope, revision: 1 }, group.scopes[0].envelope), importPayload);
+    assert.equal(queries.at(-1)[0], 'COMMIT');
+});
+
+test('encrypted import authorizes before encryption and rolls back failures', async () => {
+    const denied = fixture({ importPrepared: { status: 'forbidden' } });
+    assert.deepEqual(await denied.data.importHousehold(token, scope.householdId, importGroups), { status: 'forbidden' });
+    assert.equal(denied.calls.length, 0);
+    assert.ok(!denied.queries.some(([sql]) => sql.includes('import_encrypted_household')));
+    const failure = fixture({ failWrap: true });
+    await assert.rejects(failure.data.importHousehold(token, scope.householdId, importGroups), /KMS unavailable/);
+    assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+    assert.ok(!failure.queries.some(([sql]) => sql.includes('import_encrypted_household')));
+    const invalid = fixture({ importFinished: { status: 'forbidden' } });
+    await assert.rejects(invalid.data.importHousehold(token, scope.householdId, importGroups), /finalization failed/);
+    assert.equal(invalid.queries.at(-1)[0], 'ROLLBACK');
 });
