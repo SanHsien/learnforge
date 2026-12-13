@@ -5,7 +5,7 @@ import { sessionDigest } from '../server/identity.js';
 
 const token = 'a'.repeat(43);
 const epoch = '50000000-0000-0000-0000-000000000005';
-function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1', syncResult = { status: 'ok', revision: 1 }, deleteResult = { status: 'deleted' } } = {}) {
+function fixture({ beforeCommit, active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1', syncResult = { status: 'ok', revision: 1 }, deleteResult = { status: 'deleted' } } = {}) {
     const queries = [];
     const released = [];
     const client = {
@@ -52,7 +52,7 @@ function fixture({ active = true, fail = false, rollbackFail = false, visible = 
         },
         release(error) { released.push(error); },
     };
-    return { queries, released, data: createDataAccess({ async connect() { return client; } }) };
+    return { queries, released, data: createDataAccess({ async connect() { return client; } }, { beforeCommit }) };
 }
 
 test('data access uses read-only transaction, scoped role and parameterized digest', async () => {
@@ -237,4 +237,15 @@ test('subject deletion uses scoped transaction and rejects invalid outcomes', as
         await assert.rejects(failure.data.deleteSubject(token, ...ids, 0));
         assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
     }
+});
+
+test('deployment admission failure before commit rolls back and releases the transaction', async () => {
+    const { data, queries, released } = fixture({
+        beforeCommit: async () => { throw new Error('deployment admission denied'); },
+    });
+    await assert.rejects(data.createHousehold(token), /deployment admission denied/);
+    assert.match(queries.at(-2)[0], /create_household/);
+    assert.equal(queries.at(-1)[0], 'ROLLBACK');
+    assert.equal(queries.some(([sql]) => sql === 'COMMIT'), false);
+    assert.deepEqual(released, [undefined]);
 });

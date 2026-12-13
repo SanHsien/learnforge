@@ -1,23 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAuthHandler } from '../server/auth-http.js';
+import { IdentityStorageError } from '../server/identity.js';
 
 const origin = 'https://learnforge.example';
 const session = 'a'.repeat(43);
 const fresh = 'b'.repeat(43);
 const sessionCookie = `__Host-learnforge-session=${session}`;
 
-function fixture({ membershipResult = 'revoked' } = {}) {
+function fixture({ membershipResult = 'revoked', identityFailure } = {}) {
     const revoked = [];
     const membershipCalls = [];
     const identity = {
         async begin() { return { url: new URL('https://issuer.example/authorize'), transaction: {} }; },
         async finish(url, transaction, previousSession) {
             if (!new URL(url).searchParams.has('code')) throw new Error('Invalid callback');
+            if (identityFailure) throw identityFailure;
             if (previousSession) revoked.push(previousSession);
             return fresh;
         },
-        async revoke(value) { revoked.push(value); },
+        async revoke(value) { if (identityFailure) throw identityFailure; revoked.push(value); },
     };
     const handler = createAuthHandler({ identity, data: { async revokeMembership(...args) { membershipCalls.push(args); if (membershipResult instanceof Error) throw membershipResult; return membershipResult; }, async read(value) { return [session, fresh].includes(value) && !revoked.includes(value) ? { learners: [], subjects: [] } : null; } }, origin, csrfSecret: Buffer.alloc(32, 1) });
     async function request(url, headers = {}, method = 'GET') {
@@ -357,4 +359,21 @@ test('subject deletion requires CSRF and a bounded revision, supports retries an
     }
     result = new Error('database unavailable');
     assert.equal((await request(path, headers, body)).statusCode, 503);
+});
+
+
+test('identity storage failure returns 503 without replacing or clearing the session', async () => {
+    const { request, revoked } = fixture({ identityFailure: new IdentityStorageError('unavailable') });
+    const start = await request('/auth/login', { cookie: sessionCookie });
+    const login = start.headers['Set-Cookie'].split(';')[0];
+    const headers = { cookie: `${sessionCookie}; ${login}` };
+    const callback = await request('/auth/callback?code=valid', headers);
+    assert.equal(callback.statusCode, 503);
+    assert.match(callback.headers['Set-Cookie'], /^__Host-learnforge-login=;/);
+    assert.equal((await request('/auth/callback?code=valid', headers)).statusCode, 400);
+    const csrf = JSON.parse((await request('/auth/csrf', { cookie: sessionCookie })).body).csrfToken;
+    const logout = await request('/auth/logout', { cookie: sessionCookie, origin, 'x-csrf-token': csrf }, 'POST');
+    assert.equal(logout.statusCode, 503);
+    assert.equal(logout.headers['Set-Cookie'], undefined);
+    assert.deepEqual(revoked, []);
 });

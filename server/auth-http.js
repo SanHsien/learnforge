@@ -1,6 +1,6 @@
 import { prepareFullBackup, FULL_BACKUP_MAX_BYTES, validateSyncScope } from '../src/backup-validation.js';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
-import { sessionDigest } from './identity.js';
+import { IdentityStorageError, sessionDigest } from './identity.js';
 
 const SESSION = '__Host-learnforge-session';
 const LOGIN = '__Host-learnforge-login';
@@ -282,8 +282,8 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 return send(res, 204);
             }
             return send(res, 404);
-        } catch {
-            return send(res, 400);
+        } catch (error) {
+            return send(res, error instanceof IdentityStorageError ? 503 : 400);
         }
     };
 }
