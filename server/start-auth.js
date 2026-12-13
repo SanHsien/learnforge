@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { createVerifiedPool } from './database-tls.js';
+import { createPostgresGenerationFloor } from './generation-floor.js';
 import { createIdentityService } from './identity.js';
 import { createAuthHandler } from './auth-http.js';
 import { createDataAccess } from './data-access.js';
@@ -22,7 +23,10 @@ async function main() {
     const appPool = createVerifiedPool(appUrl, required('LEARNFORGE_APP_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_APP_DATABASE_SPKI_PINS'), statementTimeout: 10000 });
     appPool.on('error', () => console.error('Application database connection failed'));
     pool.on('error', () => console.error('Identity database connection failed'));
+    let floorPool;
     try {
+        floorPool = createVerifiedPool(required('LEARNFORGE_GENERATION_FLOOR_DATABASE_URL'), required('LEARNFORGE_GENERATION_FLOOR_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_GENERATION_FLOOR_DATABASE_SPKI_PINS') });
+        floorPool.on('error', () => console.error('Generation floor database connection failed'));
         const floor = required('LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION');
         if (!/^[1-9][0-9]*$/.test(floor)) throw new Error('Invalid trusted generation floor');
         const revalidate = createDeploymentAdmission({
@@ -31,6 +35,7 @@ async function main() {
             databaseId: required('LEARNFORGE_CHECKPOINT_DATABASE_ID'),
             instanceId: required('LEARNFORGE_DEPLOYMENT_INSTANCE_ID'),
             minimumGeneration: Number(floor), identityPool: pool, appPool,
+            generationFloor: createPostgresGenerationFloor(floorPool),
         });
         await revalidate();
         const identity = await createIdentityService({
@@ -48,12 +53,12 @@ async function main() {
             server.once('error', reject);
             server.listen(port, '127.0.0.1', resolve);
         });
-        const shutdown = () => server.close(() => { void Promise.all([pool.end(), appPool.end()]); });
+        const shutdown = () => server.close(() => { void Promise.all([pool.end(), appPool.end(), floorPool?.end()]); });
         process.once('SIGINT', shutdown);
         process.once('SIGTERM', shutdown);
         console.log(`LearnForge identity service listening on loopback port ${port}`);
     } catch (error) {
-        await Promise.all([pool.end(), appPool.end()]);
+        await Promise.all([pool.end(), appPool.end(), floorPool?.end()]);
         throw error;
     }
 }

@@ -9,6 +9,7 @@ const pool = row => ({ query: async () => ({ rows: [row] }) });
 const config = {
     url: 'https://authority.example/admission', token: 'x'.repeat(43), databaseId: 'synthetic',
     instanceId: 'deployment_1', minimumGeneration: 4, identityPool: pool(identity), appPool: pool(app),
+    generationFloor: { accept: async () => {} },
 };
 const reply = (change = {}) => async (_url, request) => ({
     ok: true,
@@ -82,4 +83,44 @@ test('runtime gate shares concurrent decisions, rejects revocation and prevents 
     await handler({}, res);
     assert.equal(handled, 1);
     assert.equal(calls, 5);
+});
+
+test('durable floor rejects rollback across admission instances and fails closed', async () => {
+    let stored = 4;
+    let generation = 4;
+    let available = true;
+    const generationFloor = { accept: async (id, candidate) => {
+        assert.equal(id, config.databaseId);
+        if (!available || candidate < stored) throw new Error('floor rejected');
+        stored = candidate;
+    } };
+    const make = () => createDeploymentAdmission({ ...config, generationFloor,
+        fetcher: (url, request) => reply({ generation })(url, request) });
+    const first = make();
+    assert.equal(await first(), 4);
+    generation = 5;
+    assert.equal(await first(), 5);
+    const restarted = make();
+    generation = 4;
+    await assert.rejects(restarted(), /floor rejected/);
+    generation = 5;
+    assert.equal(await restarted(), 5);
+    available = false;
+    generation = 6;
+    let handled = 0;
+    const res = { setHeader() {}, end() {} };
+    await requireDeploymentAdmission(() => { handled++; }, restarted)({}, res);
+    assert.equal(res.statusCode, 503);
+    assert.equal(handled, 0);
+    assert.equal(stored, 5);
+    available = true;
+    assert.equal(await restarted(), 6);
+});
+
+test('authority failure does not update durable floor', async () => {
+    let writes = 0;
+    const gate = createDeploymentAdmission({ ...config, generationFloor: { accept: async () => { writes++; } },
+        fetcher: reply({ admitted: false }) });
+    await assert.rejects(gate(), /admission denied/);
+    assert.equal(writes, 0);
 });

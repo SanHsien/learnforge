@@ -77,7 +77,7 @@
 
 部署維護排程可透過 bash server/purge-expired-epochs.sh 執行。以獨立維護身分及 libpq 外部連線設定執行，明確指定 PGDATABASE；預設每批 100、最多 10 批，每批獨立交易，連線與 SQL 執行具逾時，失敗回傳非零狀態。排程應限制併發並監控失敗。024 migration 建立 NOLOGIN 的 learnforge_epoch_maintenance 角色，只授予 schema USAGE 與清理函式 EXECUTE；部署時另建受限登入身分並授予該角色，不與應用或身分服務共用。正式排程及登入身分配置仍待部署驗證。
 
-外部權威檢查點讀取入口：設定 LEARNFORGE_CHECKPOINT_AUTHORITY_URL（HTTPS）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN，以及由獨立可信部署設定提供的 LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION（正安全整數），再執行 bash server/prepare-restored-database-from-authority.sh。入口以隨機 nonce 綁定請求與回應，並驗證資料庫識別、SHA-256 與 generation；權威服務異常時停止還原。缺失或不合法的最低版本會在網路請求前拒絕，權威回應低於最低版本也會拒絕；最低版本不得取自還原資料庫或備份，仍須由獨立權威來源維護並隨安全狀態更新。generation 尚未與獨立單調儲存或部署啟動閘門連動；正式使用仍須確保來源停寫、還原隔離及權威服務的防回滾能力。
+外部權威檢查點讀取入口：設定 LEARNFORGE_CHECKPOINT_AUTHORITY_URL（HTTPS）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN，以及由獨立可信部署設定提供的 LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION（正安全整數），再執行 bash server/prepare-restored-database-from-authority.sh。入口以隨機 nonce 綁定請求與回應，並驗證資料庫識別、SHA-256 與 generation；權威服務異常時停止還原。缺失或不合法的最低版本會在網路請求前拒絕，權威回應低於最低版本也會拒絕；最低版本不得取自還原資料庫或備份，仍須由獨立權威來源維護並隨安全狀態更新。generation 另由下述獨立單調儲存與部署啟動閘門共同限制；正式使用仍須確保來源停寫、還原隔離及權威服務的防回滾能力。
 
 ## Independent checkpoint storage
 
@@ -116,3 +116,7 @@ PR #31（fb37058）的合成 PostgreSQL TLS 整合覆蓋五個 Node 連線池的
 維護腳本（檢查點匯出、隔離還原、Epoch 清理）須明確設定單一 PGHOST 與純資料庫名稱 PGDATABASE；本機 Unix socket 必須明確指定絕對目錄，TCP 須提供 PGSSLROOTCERT，固定 verify-full、最低 TLS 1.2 並停用 GSS 加密協商。禁止 PGSERVICE、PGHOSTADDR、多主機和連線字串覆寫；仍須由部署環境管理 socket 權限、可信 CA 與實例身分。
 
 Node 服務的資料庫連線另須設定各角色對應的 `LEARNFORGE_*_DATABASE_SPKI_PINS`（與 `*_DATABASE_CA_PATH` 同前綴）。值為受信任伺服器公鑰 SPKI DER 的 SHA-256 小寫十六進位指紋；允許兩個以逗號分隔的指紋供受控金鑰輪替。由可信部署管理者透過 `openssl x509 -in server.pem -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r` 取得指紋，禁止從未驗證的遠端連線直接採信。輪替時先配置新舊指紋並重啟連線池，再部署新金鑰、確認連線，最後移除舊指紋並重啟。指紋驗證適用每次新建 TLS 連線，仍需 CA 與主機名稱驗證。若實例共用或複製私鑰，仍無法區分實例；正式私鑰隔離及獨立防回滾待實機驗收。
+
+### 持久化世代下限
+
+在獨立管理的 PostgreSQL 實例安裝 `server/generation-floor.sql`，由可信管理者預先登錄每個 databaseId 及其目前可信世代；禁止以還原備份或未驗證回應初始化。專用登入僅加入 `learnforge_generation_floor_client`，可呼叫原子單調更新函式，不能直接讀寫下限資料表。身分服務與還原權威讀取入口均須設定 `LEARNFORGE_GENERATION_FLOOR_DATABASE_URL`、`LEARNFORGE_GENERATION_FLOOR_DATABASE_CA_PATH`、`LEARNFORGE_GENERATION_FLOOR_DATABASE_SPKI_PINS`，使用同一可信下限；拒絕較舊世代、未登錄 ID 或儲存故障。管理者須保護此儲存的備份、管理權限與復原流程，避免和其他資料庫一起回滾。CI 合成測試使用同叢集的分離資料庫；正式獨立實例與管理邊界仍須實機驗收。

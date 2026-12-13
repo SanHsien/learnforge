@@ -55,7 +55,8 @@ export function createDeploymentAdmission(config) {
     let pending;
     return function revalidate() {
         if (!pending) {
-            pending = admitDeployment({ ...config, minimumGeneration }).then(generation => {
+            pending = admitDeployment({ ...config, minimumGeneration }).then(async generation => {
+                await config.generationFloor.accept(config.databaseId, generation);
                 minimumGeneration = generation;
                 return generation;
             }).finally(() => { pending = undefined; });

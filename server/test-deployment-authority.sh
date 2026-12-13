@@ -8,6 +8,7 @@ cluster_id=$(sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d learnforge_ci -
 reader_password=$(password)
 app_password=$(password)
 identity_password=$(password)
+floor_password=$(password)
 query() { sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d "$PGDATABASE" -c "$1"; }
 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d "$PGDATABASE" <<SQL
 CREATE ROLE learnforge_ci_deployment_reader LOGIN PASSWORD '$reader_password' IN ROLE learnforge_deployment_reader;
@@ -23,6 +24,11 @@ for statement in 'SELECT * FROM checkpoint_authority.deployments' 'DELETE FROM c
         exit 1
     fi
 done
+sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d learnforge_floor_ci <<SQL
+CREATE ROLE learnforge_ci_floor LOGIN PASSWORD '$floor_password' IN ROLE learnforge_generation_floor_client;
+INSERT INTO generation_floor.floors VALUES ('synthetic_admission',1);
+SQL
+export ADMISSION_FLOOR_URL="postgresql://learnforge_ci_floor:$floor_password@127.0.0.1/learnforge_floor_ci"
 export ADMISSION_READER_URL="postgresql://learnforge_ci_deployment_reader:$reader_password@127.0.0.1/$PGDATABASE"
 export ADMISSION_APP_URL="postgresql://learnforge_ci_admission_app:$app_password@127.0.0.1/learnforge_ci"
 export ADMISSION_IDENTITY_URL="postgresql://learnforge_ci_admission_identity:$identity_password@127.0.0.1/learnforge_ci"
@@ -38,6 +44,7 @@ import { createAuthorityServer } from './server/authority-server.js';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createVerifiedPool } from './server/database-tls.js';
+import { createPostgresGenerationFloor } from './server/generation-floor.js';
 import { createDeploymentAuthorityHandler } from './server/deployment-authority.js';
 import { admitDeployment, createDeploymentAdmission } from './server/deployment-admission.js';
 
@@ -45,6 +52,8 @@ const pool = connectionString => createVerifiedPool(connectionString, process.en
 const reader = pool(process.env.ADMISSION_READER_URL);
 const appPool = pool(process.env.ADMISSION_APP_URL);
 const identityPool = pool(process.env.ADMISSION_IDENTITY_URL);
+const floorPool = pool(process.env.ADMISSION_FLOOR_URL);
+const generationFloor = createPostgresGenerationFloor(floorPool);
 const databaseId = 'synthetic_admission';
 const instanceId = 'synthetic_instance';
 const token = randomBytes(32).toString('base64url');
@@ -55,10 +64,14 @@ try {
     const endpoint = 'https://127.0.0.1:' + server.address().port + '/admission';
     const config = {
         url: endpoint, databaseId, instanceId, token,
-        minimumGeneration: 1, appPool, identityPool,
+        minimumGeneration: 1, appPool, identityPool, generationFloor,
     };
     const revalidate = createDeploymentAdmission(config);
     await revalidate();
+    for (const sql of ['SELECT * FROM generation_floor.floors', 'UPDATE generation_floor.floors SET generation=1', 'DELETE FROM generation_floor.floors', "INSERT INTO generation_floor.floors VALUES ('unauthorized',1)"]) {
+        await assert.rejects(floorPool.query(sql), { code: '42501' });
+    }
+    await assert.rejects(generationFloor.accept('unregistered', 1), /rejected/);
     for (const connection of [appPool, identityPool]) {
         await assert.rejects(connection.query("SELECT system_identifier FROM pg_catalog.pg_control_system()"), { code: "42501" });
     }
@@ -92,11 +105,21 @@ try {
     admin("UPDATE checkpoint_authority.deployments SET generation=2 WHERE database_id='synthetic_admission'");
     await admitDeployment({ ...config, minimumGeneration: 2 });
     assert.equal(await revalidate(), 2);
+    admin("UPDATE checkpoint_authority.checkpoints SET generation=1 WHERE database_id='synthetic_admission'");
+    admin("UPDATE checkpoint_authority.deployments SET generation=1 WHERE database_id='synthetic_admission'");
+    try {
+        await assert.rejects(createDeploymentAdmission(config)(), /Generation floor rejected/);
+    } finally {
+        admin("UPDATE checkpoint_authority.checkpoints SET generation=2 WHERE database_id='synthetic_admission'");
+        admin("UPDATE checkpoint_authority.deployments SET generation=2 WHERE database_id='synthetic_admission'");
+    }
+    assert.equal(await createDeploymentAdmission(config)(), 2);
+    await assert.rejects(generationFloor.accept(databaseId, 1), /rejected/);
     admin("DELETE FROM checkpoint_authority.deployments WHERE database_id='synthetic_admission'");
     await assert.rejects(revalidate(), /unavailable/);
 } finally {
     await new Promise(resolve => server.close(resolve));
-    await Promise.all([reader.end(), appPool.end(), identityPool.end()]);
+    await Promise.all([reader.end(), appPool.end(), identityPool.end(), floorPool.end()]);
 }
 JS
 # Recreate the pre-upgrade view/table shape in the disposable authority database,
