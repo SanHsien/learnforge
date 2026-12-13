@@ -1,5 +1,5 @@
 import { createAuthorityServer } from './authority-server.js';
-import pg from 'pg';
+import { createVerifiedPool } from './database-tls.js';
 import { createPostgresCheckpointStore } from './checkpoint-postgres.js';
 import { createCheckpointHandler } from './checkpoint-http.js';
 
@@ -9,7 +9,7 @@ async function main() {
     if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error('Invalid checkpoint authority configuration');
     }
-    const reader = new pg.Pool({ connectionString, max: 5, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
+    const reader = createVerifiedPool(connectionString, process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH);
     reader.on('error', () => console.error('Checkpoint database connection failed'));
     try {
         const handler = createCheckpointHandler({

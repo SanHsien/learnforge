@@ -10,6 +10,8 @@ CREATE ROLE learnforge_ci_checkpoint_reader LOGIN PASSWORD '$reader_password' IN
 SQL
 export LEARNFORGE_CHECKPOINT_WRITER_DATABASE_URL="postgresql://learnforge_ci_checkpoint_writer:$writer_password@127.0.0.1/$PGDATABASE"
 export LEARNFORGE_CHECKPOINT_READER_DATABASE_URL="postgresql://learnforge_ci_checkpoint_reader:$reader_password@127.0.0.1/$PGDATABASE"
+export LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH="${LEARNFORGE_TEST_DATABASE_CA_PATH:?}"
+export LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH="$LEARNFORGE_TEST_DATABASE_CA_PATH"
 export LEARNFORGE_CHECKPOINT_DATABASE_ID=synthetic_node
 export LEARNFORGE_SOURCE_QUIESCED=yes
 export LEARNFORGE_CHECKPOINT_EXPECTED_GENERATION=0
@@ -31,11 +33,26 @@ import { createAuthorityServer } from './server/authority-server.js';
 import { randomBytes } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import pg from 'pg';
+import { createVerifiedPool } from './server/database-tls.js';
 import { readRestoreCheckpoint } from './server/restore-authority.js';
 import { createCheckpointHandler } from './server/checkpoint-http.js';
 import { createPostgresCheckpointStore } from './server/checkpoint-postgres.js';
-const reader = new pg.Pool({ connectionString: process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_URL, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
+const readerUrl = process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_URL;
+const ca = process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH;
+const reader = createVerifiedPool(readerUrl, ca);
+const wrongHost = createVerifiedPool(readerUrl.replace('@127.0.0.1/', '@localhost/'), ca);
+const wrongCa = createVerifiedPool(readerUrl, process.env.AUTHORITY_TEST_CERT);
+try {
+    const result = await reader.query('SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()');
+    assert.equal(result.rows[0].ssl, true);
+    await assert.rejects(wrongHost.query('SELECT 1'), { code: 'ERR_TLS_CERT_ALTNAME_INVALID' });
+    await assert.rejects(wrongCa.query('SELECT 1'), error => ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(error.code));
+    for (const query of ['sslmode=disable', 'ssl=no-verify', 'host=localhost', 'sslrootcert=other.pem']) {
+        assert.throws(() => createVerifiedPool(`${readerUrl}?${query}`, ca), /query parameters are forbidden/);
+    }
+} finally {
+    await Promise.all([wrongHost.end(), wrongCa.end()]);
+}
 const databaseId = process.env.LEARNFORGE_CHECKPOINT_DATABASE_ID;
 const token = randomBytes(32).toString('base64url');
 const nonce = randomBytes(32).toString('hex');

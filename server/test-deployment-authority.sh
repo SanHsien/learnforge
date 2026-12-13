@@ -37,11 +37,11 @@ import assert from 'node:assert/strict';
 import { createAuthorityServer } from './server/authority-server.js';
 import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import pg from 'pg';
+import { createVerifiedPool } from './server/database-tls.js';
 import { createDeploymentAuthorityHandler } from './server/deployment-authority.js';
 import { admitDeployment } from './server/deployment-admission.js';
 
-const pool = connectionString => new pg.Pool({ connectionString, connectionTimeoutMillis: 5000, statement_timeout: 5000 });
+const pool = connectionString => createVerifiedPool(connectionString, process.env.LEARNFORGE_TEST_DATABASE_CA_PATH);
 const reader = pool(process.env.ADMISSION_READER_URL);
 const appPool = pool(process.env.ADMISSION_APP_URL);
 const identityPool = pool(process.env.ADMISSION_IDENTITY_URL);
