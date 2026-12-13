@@ -4,6 +4,8 @@ import { createPostgresGenerationFloor } from './generation-floor.js';
 import { createIdentityService } from './identity.js';
 import { createAuthHandler } from './auth-http.js';
 import { createDataAccess } from './data-access.js';
+import { createFamilyEnvelope } from './family-envelope.js';
+import { createVaultKms } from './vault-kms.js';
 import { createDeploymentAdmission, requireDeploymentAdmission } from './deployment-admission.js';
 
 const required = name => {
@@ -14,6 +16,7 @@ const required = name => {
 
 async function main() {
     const origin = required('LEARNFORGE_ORIGIN');
+    const familyEnvelope = createFamilyEnvelope(createVaultKms({ url: required('LEARNFORGE_VAULT_URL'), token: required('LEARNFORGE_VAULT_TOKEN') }));
     const secret = required('LEARNFORGE_CSRF_SECRET');
     if (!/^[0-9a-f]{64}$/i.test(secret)) throw new Error('CSRF secret must be 32 random bytes in hexadecimal');
     const port = Number(process.env.LEARNFORGE_AUTH_PORT ?? 8788);
@@ -51,7 +54,7 @@ async function main() {
             redirectUri: new URL('/auth/callback', origin).href,
             pool, beforeCommit: client => revalidate({ transaction: { client, kind: 'identity' } }),
         });
-        const handler = createAuthHandler({ identity, data: createDataAccess(appPool, { beforeCommit: client => revalidate({ transaction: { client, kind: 'app' } }) }), origin, csrfSecret: Buffer.from(secret, 'hex') });
+        const handler = createAuthHandler({ identity, data: createDataAccess(appPool, { familyEnvelope, beforeCommit: client => revalidate({ transaction: { client, kind: 'app' } }) }), origin, csrfSecret: Buffer.from(secret, 'hex') });
         const server = createServer(requireDeploymentAdmission(handler, revalidate));
         server.requestTimeout = 15000;
         server.headersTimeout = 10000;
