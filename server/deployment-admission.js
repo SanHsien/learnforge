@@ -46,4 +46,35 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
         !Number.isSafeInteger(result.generation) || result.generation < minimumGeneration) {
         throw new Error('Deployment admission denied');
     }
+    return result.generation;
+}
+
+// Concurrent requests share only an in-flight decision, never a cached grant.
+export function createDeploymentAdmission(config) {
+    let minimumGeneration = config.minimumGeneration;
+    let pending;
+    return function revalidate() {
+        if (!pending) {
+            pending = admitDeployment({ ...config, minimumGeneration }).then(generation => {
+                minimumGeneration = generation;
+                return generation;
+            }).finally(() => { pending = undefined; });
+        }
+        return pending;
+    };
+}
+
+export function requireDeploymentAdmission(handler, revalidate) {
+    return async (req, res) => {
+        try {
+            await revalidate();
+        } catch {
+            res.statusCode = 503;
+            res.setHeader('Cache-Control', 'no-store');
+            res.setHeader('Connection', 'close');
+            res.end();
+            return;
+        }
+        return handler(req, res);
+    };
 }

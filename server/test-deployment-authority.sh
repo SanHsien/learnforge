@@ -39,7 +39,7 @@ import { randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createVerifiedPool } from './server/database-tls.js';
 import { createDeploymentAuthorityHandler } from './server/deployment-authority.js';
-import { admitDeployment } from './server/deployment-admission.js';
+import { admitDeployment, createDeploymentAdmission } from './server/deployment-admission.js';
 
 const pool = connectionString => createVerifiedPool(connectionString, process.env.LEARNFORGE_TEST_DATABASE_CA_PATH, { spkiPins: process.env.LEARNFORGE_TEST_DATABASE_SPKI_PINS });
 const reader = pool(process.env.ADMISSION_READER_URL);
@@ -57,7 +57,8 @@ try {
         url: endpoint, databaseId, instanceId, token,
         minimumGeneration: 1, appPool, identityPool,
     };
-    await admitDeployment(config);
+    const revalidate = createDeploymentAdmission(config);
+    await revalidate();
     for (const connection of [appPool, identityPool]) {
         await assert.rejects(connection.query("SELECT system_identifier FROM pg_catalog.pg_control_system()"), { code: "42501" });
     }
@@ -90,8 +91,9 @@ try {
     await assert.rejects(admitDeployment(config), /unavailable/);
     admin("UPDATE checkpoint_authority.deployments SET generation=2 WHERE database_id='synthetic_admission'");
     await admitDeployment({ ...config, minimumGeneration: 2 });
+    assert.equal(await revalidate(), 2);
     admin("DELETE FROM checkpoint_authority.deployments WHERE database_id='synthetic_admission'");
-    await assert.rejects(admitDeployment(config), /unavailable/);
+    await assert.rejects(revalidate(), /unavailable/);
 } finally {
     await new Promise(resolve => server.close(resolve));
     await Promise.all([reader.end(), appPool.end(), identityPool.end()]);

@@ -3,7 +3,7 @@ import { createVerifiedPool } from './database-tls.js';
 import { createIdentityService } from './identity.js';
 import { createAuthHandler } from './auth-http.js';
 import { createDataAccess } from './data-access.js';
-import { admitDeployment } from './deployment-admission.js';
+import { createDeploymentAdmission, requireDeploymentAdmission } from './deployment-admission.js';
 
 const required = name => {
     const value = process.env[name];
@@ -25,13 +25,14 @@ async function main() {
     try {
         const floor = required('LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION');
         if (!/^[1-9][0-9]*$/.test(floor)) throw new Error('Invalid trusted generation floor');
-        await admitDeployment({
+        const revalidate = createDeploymentAdmission({
             url: required('LEARNFORGE_DEPLOYMENT_AUTHORITY_URL'),
             token: required('LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN'),
             databaseId: required('LEARNFORGE_CHECKPOINT_DATABASE_ID'),
             instanceId: required('LEARNFORGE_DEPLOYMENT_INSTANCE_ID'),
             minimumGeneration: Number(floor), identityPool: pool, appPool,
         });
+        await revalidate();
         const identity = await createIdentityService({
             issuer: required('LEARNFORGE_OIDC_ISSUER'),
             clientId: required('LEARNFORGE_OIDC_CLIENT_ID'),
@@ -40,7 +41,7 @@ async function main() {
             pool,
         });
         const handler = createAuthHandler({ identity, data: createDataAccess(appPool), origin, csrfSecret: Buffer.from(secret, 'hex') });
-        const server = createServer(handler);
+        const server = createServer(requireDeploymentAdmission(handler, revalidate));
         server.requestTimeout = 15000;
         server.headersTimeout = 10000;
         await new Promise((resolve, reject) => {
