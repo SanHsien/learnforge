@@ -1159,6 +1159,118 @@ function checkAccount() {
   return identityCheck;
 }
 
+let householdPolicies = new Map();
+let householdPolicySession = null;
+let householdPolicyBusy = false;
+
+function updateHouseholdEncryptionControls() {
+  if (accountLocked) return;
+  const selected = householdPolicies.get($('householdEncryptionSelect').value);
+  const eligible = selected?.role === 'owner' && selected.encryptionRequired === false;
+  $('householdEncryptionLoad').disabled = householdPolicyBusy;
+  $('householdEncryptionSelect').disabled = householdPolicyBusy || !householdPolicies.size;
+  $('householdEncryptionConsent').disabled = householdPolicyBusy || !eligible;
+  $('householdEncryptionEnable').disabled = householdPolicyBusy || !eligible || !$('householdEncryptionConsent').checked;
+  $('householdEncryptionPolicy').textContent = !selected ? '' :
+    (selected.encryptionRequired ? '已啟用加密' : '尚未啟用加密') +
+    (selected.role === 'owner' ? '（家庭擁有者）' : '（僅擁有者可啟用）');
+}
+
+function clearHouseholdPolicies() {
+  householdPolicies = new Map();
+  householdPolicySession = null;
+  $('householdEncryptionSelect').replaceChildren(new Option('請選擇家庭', ''));
+  $('householdEncryptionConsent').checked = false;
+}
+
+async function readHouseholdPolicies() {
+  const session = await readCloudScopeSession();
+  const response = await fetch('/api/account', {credentials: 'same-origin', redirect: 'error', cache: 'no-store'});
+  if (!response.ok) throw new Error('Account unavailable');
+  const account = await response.json();
+  if (await readCloudScopeSession() !== session || accountLocked ||
+      account.accountId?.toLowerCase() !== boundAccount || session !== boundSession) {
+    lockAccount('登入狀態已變更，請重新登入。');
+    throw new Error('Session changed');
+  }
+  if (!Array.isArray(account.households)) throw new Error('Invalid household policies');
+  const policies = new Map();
+  for (const home of account.households) {
+    if (typeof home?.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(home.id) ||
+        typeof home.role !== 'string' || typeof home.encryptionRequired !== 'boolean' || policies.has(home.id)) {
+      throw new Error('Invalid household policy');
+    }
+    policies.set(home.id, home);
+  }
+  return {session, policies};
+}
+
+async function householdEncryptionAction(action) {
+  if (!cloudMode || accountLocked || !boundAccount || householdPolicyBusy) return;
+  householdPolicyBusy = true;
+  $('householdEncryptionStatus').textContent = '';
+  updateHouseholdEncryptionControls();
+  try {
+    if (await checkAccount()) await action();
+  } catch {
+    if (!accountLocked) {
+      clearHouseholdPolicies();
+      $('householdEncryptionStatus').textContent = '無法確認操作結果。請重新讀取家庭加密狀態，確認後再操作。';
+    }
+  } finally {
+    householdPolicyBusy = false;
+    if (!accountLocked) updateHouseholdEncryptionControls();
+  }
+}
+
+$('householdEncryptionLoad').addEventListener('click', () => householdEncryptionAction(async () => {
+  clearHouseholdPolicies();
+  const {session, policies} = await readHouseholdPolicies();
+  if (accountLocked) return;
+  householdPolicies = policies;
+  householdPolicySession = session;
+  for (const id of policies.keys()) $('householdEncryptionSelect').add(new Option(id, id));
+  $('householdEncryptionStatus').textContent = policies.size ? '請選擇家庭。' : '目前沒有授權家庭。';
+}));
+
+$('householdEncryptionSelect').addEventListener('change', () => {
+  $('householdEncryptionConsent').checked = false;
+  $('householdEncryptionStatus').textContent = '';
+  updateHouseholdEncryptionControls();
+});
+$('householdEncryptionConsent').addEventListener('change', updateHouseholdEncryptionControls);
+$('householdEncryptionEnable').addEventListener('click', () => householdEncryptionAction(async () => {
+  const id = $('householdEncryptionSelect').value;
+  const selected = householdPolicies.get(id);
+  if (!selected || selected.role !== 'owner' || selected.encryptionRequired !== false ||
+      !$('householdEncryptionConsent').checked) return;
+  const {session, policies} = await readHouseholdPolicies();
+  if (accountLocked) return;
+  const fresh = policies.get(id);
+  if (session !== householdPolicySession || fresh?.role !== 'owner' || fresh.encryptionRequired !== false ||
+      $('householdEncryptionSelect').value !== id || !$('householdEncryptionConsent').checked) {
+    throw new Error('Household policy changed');
+  }
+  const response = await fetch('/api/households/' + id + '/encryption', {
+    method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store',
+    headers: {'X-CSRF-Token': session}
+  });
+  if (response.status !== 204) throw new Error('Encryption request failed');
+  const updated = await readHouseholdPolicies();
+  if (accountLocked) return;
+  if (updated.session !== session || updated.policies.get(id)?.encryptionRequired !== true) {
+    throw new Error('Encryption policy not confirmed');
+  }
+  householdPolicies = updated.policies;
+  householdPolicySession = updated.session;
+  $('householdEncryptionSelect').replaceChildren(new Option('請選擇家庭', ''));
+  for (const homeId of householdPolicies.keys()) $('householdEncryptionSelect').add(new Option(homeId, homeId));
+  $('householdEncryptionSelect').value = id;
+  $('householdEncryptionConsent').checked = false;
+  $('householdEncryptionStatus').textContent = '家庭雲端資料加密已啟用。';
+}));
+updateHouseholdEncryptionControls();
+
 async function initializeWorkspace() {
   if (!cloudMode) {
     bindStorageAccount();

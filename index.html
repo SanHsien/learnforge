@@ -27,6 +27,16 @@
       <div class="field"><label for="subject">科目</label><select id="subject" disabled><option value="">請先選擇學習者</option></select></div>
       <form id="addSubject" class="inline"><label for="subjectName">新增科目</label><div><input id="subjectName" maxlength="70" placeholder="例如：數學" required disabled><button type="submit" class="button secondary" disabled>新增</button></div></form>
     </section>
+    <section class="panel" aria-labelledby="householdEncryptionTitle" data-cloud-only>
+      <h3 id="householdEncryptionTitle">家庭雲端資料加密</h3>
+      <p class="muted">家庭擁有者可啟用伺服器端學習資料加密。啟用後不可由此介面停用，既有學習資料將遷移；本機資料與舊備份不受此設定保護。</p>
+      <button id="householdEncryptionLoad" type="button" class="button secondary">讀取家庭加密狀態</button>
+      <label for="householdEncryptionSelect">家庭</label><select id="householdEncryptionSelect" disabled></select>
+      <p id="householdEncryptionPolicy" aria-live="polite"></p>
+      <label><input id="householdEncryptionConsent" type="checkbox" disabled> 我已核對家庭識別碼，並同意啟用加密。</label>
+      <button id="householdEncryptionEnable" type="button" class="button" disabled>啟用家庭加密</button>
+      <p id="householdEncryptionStatus" role="status" aria-live="polite"></p>
+    </section>
     <section class="panel" aria-labelledby="bootstrapTitle" data-cloud-only>
       <h3 id="bootstrapTitle">從雲端還原至新裝置</h3>
       <p class="muted">登入後選擇授權科目，核對完整快照，再建立本機學習空間。</p>
