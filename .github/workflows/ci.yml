@@ -49,6 +49,7 @@ jobs:
           sudo -u postgres createdb learnforge_checkpoint_ci
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/checkpoint-authority.sql
           PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-authority.sh
+          PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-integration.sh
       - name: Install pinned media decoding dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/media-venv"
