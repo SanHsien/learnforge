@@ -17,7 +17,8 @@ if [[ ! "$checkpoint" =~ ^(3[0-9]|6[1-6]){64}(0a)?$ ]]; then
     exit 2
 fi
 checkpoint="$(printf '%b' "$(printf '%s' "${checkpoint:0:128}" | sed 's/../\\x&/g')")"
-export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}"
+source "$(dirname -- "${BASH_SOURCE[0]}")/maintenance-connection.sh"
+configure_maintenance_connection
 # Validated hex is safe as a SQL literal. Keep it off the process argument list.
 if ! printf "BEGIN; SET LOCAL lock_timeout='10s'; SET LOCAL statement_timeout='60s'; SELECT learnforge.prepare_restored_database('%s'); COMMIT;\n" "$checkpoint" |
     psql -X -q -w -v ON_ERROR_STOP=1 >/dev/null 2>&1; then

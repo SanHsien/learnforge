@@ -12,7 +12,8 @@ if [[ ! "$max_batches" =~ ^[1-9][0-9]{0,2}$ ]] || (( max_batches > 100 )); then
     echo 'Invalid cleanup batch limit (1-100)' >&2
     exit 2
 fi
-export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}"
+source "$(dirname -- "${BASH_SOURCE[0]}")/maintenance-connection.sh"
+configure_maintenance_connection
 total=0
 for ((i=0; i<max_batches; i++)); do
     count="$(psql -X -qAt -w -v ON_ERROR_STOP=1 -c "SET statement_timeout='30s'; SELECT learnforge.purge_expired_sync_epochs($batch_size)")"

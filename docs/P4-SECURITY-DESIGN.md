@@ -110,3 +110,7 @@ PR #25（da63c80）已通過 PostgreSQL 整合 CI 49098144687 與 CodeQL 4909814
 ### PostgreSQL TCP 連線身分驗證
 
 身分、應用、部署權威讀取、檢查點讀取與發布各使用對應的 `LEARNFORGE_IDENTITY_DATABASE_CA_PATH`、`LEARNFORGE_APP_DATABASE_CA_PATH`、`LEARNFORGE_DEPLOYMENT_READER_DATABASE_CA_PATH`、`LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH`、`LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH` 指定受信任 CA PEM 檔案。資料庫 URL 必須明列 TCP 主機、帳號、密碼與資料庫，禁止附加查詢參數；每次連線均驗證 CA、主機身分及最低 TLS 1.2，拒絕無 TLS 或驗證失敗。請依部署角色配置獨立信任根，限制 CA 檔案修改權限；實例憑證與私鑰不可存入 Git。正式憑證核發、隔離與輪替，以及獨立防回滾控制仍待實機驗收。
+
+PR #31（fb37058）的合成 PostgreSQL TLS 整合覆蓋五個 Node 連線池的共用安全設定，以及錯誤主機名、錯誤 CA 和 URL 參數覆寫拒絕。歷史 CI 49103588132、CodeQL 49103588108 記錄為成功。此證據不涵蓋 shell 資料庫工具、正式實例身分證明或實際憑證輪替。
+
+維護腳本（檢查點匯出、隔離還原、Epoch 清理）須明確設定單一 PGHOST 與純資料庫名稱 PGDATABASE；本機 Unix socket 必須明確指定絕對目錄，TCP 須提供 PGSSLROOTCERT，固定 verify-full、最低 TLS 1.2 並停用 GSS 加密協商。禁止 PGSERVICE、PGHOSTADDR、多主機和連線字串覆寫；仍須由部署環境管理 socket 權限、可信 CA 與實例身分。

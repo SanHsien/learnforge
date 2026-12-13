@@ -33,8 +33,8 @@ INSERT INTO learnforge.subjects(household_id,learner_id,id)
 VALUES ('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333','44444444-4444-4444-8444-444444444444');
 INSERT INTO learnforge.sync_epochs(household_id) VALUES ('22222222-2222-4222-8222-222222222222');
 "
-export_checkpoint() { sudo -u postgres env PGDATABASE="$source_db" LEARNFORGE_SOURCE_QUIESCED=yes bash "$(dirname "$0")/export-restore-checkpoint.sh"; }
-prepare() { printf '%s\n' "$1" | sudo -u postgres env PGDATABASE="$restore_db" LEARNFORGE_RESTORE_ISOLATED=yes bash "$(dirname "$0")/prepare-restored-database.sh"; }
+export_checkpoint() { sudo -u postgres env PGHOST=/var/run/postgresql PGDATABASE="$source_db" LEARNFORGE_SOURCE_QUIESCED=yes bash "$(dirname "$0")/export-restore-checkpoint.sh"; }
+prepare() { printf '%s\n' "$1" | sudo -u postgres env PGHOST=/var/run/postgresql PGDATABASE="$restore_db" LEARNFORGE_RESTORE_ISOLATED=yes bash "$(dirname "$0")/prepare-restored-database.sh"; }
 # Subject deletion alone must invalidate a backup while membership is unchanged.
 sudo -u postgres pg_dump -Fc "$source_db" > "$tmp/pre-deletion.dump"
 [[ "$(query "$source_db" "SELECT set_config('learnforge.session_digest',encode(sha256(convert_to('restore-drill','UTF8')),'hex'),true);
@@ -57,7 +57,7 @@ prepare "$deletion_checkpoint"
 [[ "$(query "$restore_db" "SELECT count(*) FROM learnforge.subject_tombstones WHERE subject_id='44444444-4444-4444-8444-444444444444'")" == 1 ]]
 sudo -u postgres pg_dump -Fc "$source_db" > "$tmp/old.dump"
 query "$source_db" "UPDATE learnforge.memberships SET revoked_at=now() WHERE household_id='22222222-2222-4222-8222-222222222222';"
-if sudo -u postgres env -u LEARNFORGE_SOURCE_QUIESCED PGDATABASE="$source_db" bash "$(dirname "$0")/export-restore-checkpoint.sh" > "$tmp/unconfirmed.out" 2>/dev/null; then
+if sudo -u postgres env -u LEARNFORGE_SOURCE_QUIESCED PGHOST=/var/run/postgresql PGDATABASE="$source_db" bash "$(dirname "$0")/export-restore-checkpoint.sh" > "$tmp/unconfirmed.out" 2>/dev/null; then
     echo 'Unconfirmed source unexpectedly exported a checkpoint' >&2
     exit 1
 fi

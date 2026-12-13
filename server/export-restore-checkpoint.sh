@@ -6,7 +6,8 @@ if [[ "${LEARNFORGE_SOURCE_QUIESCED:-}" != yes || $# -ne 0 ]]; then
     echo 'Confirm all source writers are stopped with LEARNFORGE_SOURCE_QUIESCED=yes' >&2
     exit 2
 fi
-export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}"
+source "$(dirname -- "${BASH_SOURCE[0]}")/maintenance-connection.sh"
+configure_maintenance_connection
 if ! checkpoint="$(printf "%s\n" "BEGIN READ ONLY; SET LOCAL statement_timeout='60s'; SELECT learnforge.restore_security_fingerprint(); COMMIT;" | psql -X -qAt -w -v ON_ERROR_STOP=1 2>/dev/null)"; then
     echo 'Checkpoint export failed' >&2
     exit 1
