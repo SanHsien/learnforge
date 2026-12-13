@@ -24,17 +24,23 @@ async function main() {
     appPool.on('error', () => console.error('Application database connection failed'));
     pool.on('error', () => console.error('Identity database connection failed'));
     let floorPool;
+    let admissionIdentityPool;
+    let admissionAppPool;
     try {
         floorPool = createVerifiedPool(required('LEARNFORGE_GENERATION_FLOOR_DATABASE_URL'), required('LEARNFORGE_GENERATION_FLOOR_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_GENERATION_FLOOR_DATABASE_SPKI_PINS') });
         floorPool.on('error', () => console.error('Generation floor database connection failed'));
         const floor = required('LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION');
         if (!/^[1-9][0-9]*$/.test(floor)) throw new Error('Invalid trusted generation floor');
+        admissionIdentityPool = createVerifiedPool(required('LEARNFORGE_IDENTITY_DATABASE_URL'), required('LEARNFORGE_IDENTITY_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_IDENTITY_DATABASE_SPKI_PINS'), max: 1 });
+        admissionAppPool = createVerifiedPool(appUrl, required('LEARNFORGE_APP_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_APP_DATABASE_SPKI_PINS'), max: 1 });
+        admissionIdentityPool.on('error', () => console.error('Identity admission database connection failed'));
+        admissionAppPool.on('error', () => console.error('Application admission database connection failed'));
         const revalidate = createDeploymentAdmission({
             url: required('LEARNFORGE_DEPLOYMENT_AUTHORITY_URL'),
             token: required('LEARNFORGE_DEPLOYMENT_AUTHORITY_TOKEN'),
             databaseId: required('LEARNFORGE_CHECKPOINT_DATABASE_ID'),
             instanceId: required('LEARNFORGE_DEPLOYMENT_INSTANCE_ID'),
-            minimumGeneration: Number(floor), identityPool: pool, appPool,
+            minimumGeneration: Number(floor), identityPool: admissionIdentityPool, appPool: admissionAppPool,
             generationFloor: createPostgresGenerationFloor(floorPool),
         });
         await revalidate();
@@ -43,9 +49,9 @@ async function main() {
             clientId: required('LEARNFORGE_OIDC_CLIENT_ID'),
             clientSecret: required('LEARNFORGE_OIDC_CLIENT_SECRET'),
             redirectUri: new URL('/auth/callback', origin).href,
-            pool,
+            pool, beforeCommit: () => revalidate({ fresh: true }),
         });
-        const handler = createAuthHandler({ identity, data: createDataAccess(appPool), origin, csrfSecret: Buffer.from(secret, 'hex') });
+        const handler = createAuthHandler({ identity, data: createDataAccess(appPool, { beforeCommit: () => revalidate({ fresh: true }) }), origin, csrfSecret: Buffer.from(secret, 'hex') });
         const server = createServer(requireDeploymentAdmission(handler, revalidate));
         server.requestTimeout = 15000;
         server.headersTimeout = 10000;
@@ -53,12 +59,12 @@ async function main() {
             server.once('error', reject);
             server.listen(port, '127.0.0.1', resolve);
         });
-        const shutdown = () => server.close(() => { void Promise.all([pool.end(), appPool.end(), floorPool?.end()]); });
+        const shutdown = () => server.close(() => { void Promise.all([pool.end(), appPool.end(), floorPool?.end(), admissionIdentityPool?.end(), admissionAppPool?.end()]); });
         process.once('SIGINT', shutdown);
         process.once('SIGTERM', shutdown);
         console.log(`LearnForge identity service listening on loopback port ${port}`);
     } catch (error) {
-        await Promise.all([pool.end(), appPool.end(), floorPool?.end()]);
+        await Promise.all([pool.end(), appPool.end(), floorPool?.end(), admissionIdentityPool?.end(), admissionAppPool?.end()]);
         throw error;
     }
 }

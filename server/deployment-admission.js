@@ -53,7 +53,10 @@ export async function admitDeployment({ url, token, databaseId, instanceId, mini
 export function createDeploymentAdmission(config) {
     let minimumGeneration = config.minimumGeneration;
     let pending;
-    return function revalidate() {
+    return async function revalidate({ fresh = false } = {}) {
+        if (fresh && pending) {
+            await pending.catch(() => {});
+        }
         if (!pending) {
             pending = admitDeployment({ ...config, minimumGeneration }).then(async generation => {
                 await config.generationFloor.accept(config.databaseId, generation);

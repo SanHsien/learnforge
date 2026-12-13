@@ -1,6 +1,6 @@
 import { sessionDigest } from './identity.js';
 
-export function createDataAccess(pool) {
+export function createDataAccess(pool, { beforeCommit = async () => {} } = {}) {
     async function transaction(session, begin, operation) {
         const digest = sessionDigest(session).toString('hex');
         const client = await pool.connect();
@@ -10,6 +10,7 @@ export function createDataAccess(pool) {
             await client.query('SET LOCAL ROLE learnforge_app');
             await client.query("SELECT set_config('learnforge.session_digest', $1, true)", [digest]);
             const result = await operation(client);
+            await beforeCommit();
             await client.query('COMMIT');
             return result;
         } catch (error) {

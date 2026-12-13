@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { createIdentityService, sessionDigest } from '../server/identity.js';
+import { createIdentityService, IdentityStorageError, sessionDigest } from '../server/identity.js';
 
 const issuer = 'https://issuer.example';
 const clientId = 'learnforge-test';
@@ -12,7 +12,7 @@ const jwk = { ...keys.publicKey.export({ format: 'jwk' }), kid: 'test-key', alg:
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const json = value => new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } });
 
-async function fixture() {
+async function fixture(beforeCommit) {
     const queries = [];
     let authorization;
     let consumed = false;
@@ -45,7 +45,7 @@ async function fixture() {
         const jwt = unsigned + '.' + sign('RSA-SHA256', Buffer.from(unsigned), signingKey).toString('base64url');
         return json({ access_token: 'synthetic-access', token_type: 'Bearer', id_token: jwt });
     };
-    const service = await createIdentityService({ issuer, clientId, clientSecret: 'synthetic-secret', redirectUri, pool: { async query(...args) { queries.push(args); } }, fetcher });
+    const service = await createIdentityService({ issuer, clientId, clientSecret: 'synthetic-secret', redirectUri, pool: { async connect() { return { async query(...args) { queries.push(args); }, release() {} }; } }, fetcher, beforeCommit });
     authorization = await service.begin();
     const callback = redirectUri + '?code=test-code&state=' + encodeURIComponent(authorization.transaction.state);
     return { service, authorization, callback, queries, change(value) { changes = value; }, wrongSignature() { signingKey = wrongKeys.privateKey; } };
@@ -57,9 +57,9 @@ test('OIDC signed identity issues only an opaque session digest and rejects a re
     assert.equal(authorization.url.searchParams.get('nonce'), authorization.transaction.nonce);
     const token = await service.finish(callback, authorization.transaction);
     assert.match(token, /^[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual(queries, [['SELECT learnforge.rotate_session($1, $2, $3, $4)', [issuer, 'synthetic-account', sessionDigest(token), null]]]);
+    assert.deepEqual(queries, [['BEGIN'], ['SELECT learnforge.rotate_session($1, $2, $3, $4)', [issuer, 'synthetic-account', sessionDigest(token), null]], ['COMMIT']]);
     await assert.rejects(service.finish(callback, authorization.transaction));
-    assert.equal(queries.length, 1);
+    assert.equal(queries.length, 3);
 });
 
 test('OIDC rejects forged signature and incorrect issuer, audience, nonce or expiry', async () => {
@@ -82,4 +82,13 @@ test('OIDC rejects wrong state, PKCE verifier and callback origin', async () => 
         await assert.rejects(f.service.finish(callback, transaction));
         assert.deepEqual(f.queries, []);
     }
+});
+
+test('deployment admission failure rolls back session rotation and revocation', async () => {
+    const f = await fixture(async () => { throw new Error('deployment admission denied'); });
+    await assert.rejects(f.service.finish(f.callback, f.authorization.transaction), error => error instanceof IdentityStorageError && error.cause?.message === 'deployment admission denied');
+    assert.deepEqual(f.queries.map(([sql]) => sql), ['BEGIN', 'SELECT learnforge.rotate_session($1, $2, $3, $4)', 'ROLLBACK']);
+    f.queries.length = 0;
+    await assert.rejects(f.service.revoke('a'.repeat(43)), error => error instanceof IdentityStorageError && error.cause?.message === 'deployment admission denied');
+    assert.deepEqual(f.queries.map(([sql]) => sql), ['BEGIN', 'SELECT learnforge.revoke_session($1)', 'ROLLBACK']);
 });

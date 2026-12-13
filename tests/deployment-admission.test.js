@@ -124,3 +124,35 @@ test('authority failure does not update durable floor', async () => {
     await assert.rejects(gate(), /admission denied/);
     assert.equal(writes, 0);
 });
+
+
+test('fresh commit admission waits for the old decision and rejects revoked authority', async () => {
+    let release;
+    let entered;
+    const started = new Promise(resolve => { entered = resolve; });
+    const hold = new Promise(resolve => { release = resolve; });
+    let calls = 0;
+    const writes = [];
+    const gate = createDeploymentAdmission({ ...config,
+        generationFloor: { accept: async (_id, generation) => { writes.push(generation); } },
+        fetcher: async (url, request) => {
+            if (++calls === 1) {
+                entered();
+                await hold;
+                return reply()(url, request);
+            }
+            return reply({ admitted: false })(url, request);
+        } });
+    const initial = gate();
+    await started;
+    const ordinary = gate();
+    const commit = gate({ fresh: true });
+    const concurrentCommit = gate({ fresh: true });
+    const rejected = Promise.all([assert.rejects(commit, /admission denied/),
+        assert.rejects(concurrentCommit, /admission denied/)]);
+    release();
+    assert.deepEqual(await Promise.all([initial, ordinary]), [4, 4]);
+    await rejected;
+    assert.equal(calls, 2);
+    assert.deepEqual(writes, [4]);
+});
