@@ -1,5 +1,9 @@
 # LearnForge repository review
 
+## 2026-12-14｜P4 清理排程與告警
+
+批次上限警告及未到期資料保留（d22fa69，2026-12-14）已通過 PostgreSQL CI 49138887699；systemd 失敗事件、journal error 與 timer 啟動（415f0db，2026-12-14）已通過隔離 Linux CI 49139255982、CodeQL 49139255950。正式部署登入身分、正常排程執行與外部告警送達仍待驗收。
+
 ## 2026-12-13｜P4 家庭資料加密
 
 PR #39 (55713dc) merged; CI 49115317673 and CodeQL 49115317574 passed. Fixed a mutable scope during asynchronous key rotation (982fb4c, 2026-12-13); focused regression 3/3 passed. Encrypted persistence (73bb1ac), household migration (f9312ba), and encrypted import (6f547b6) implemented 2026-12-13; PR #41 CI 49128128647 and CodeQL 49128128643 passed at 6f547b6. Vault Transit adapter and startup injection implemented 2026-12-13; synthetic transport tests 3/3 passed. Owner-only migration API implemented in 9f1f4fd (2026-12-13). Migration 029 defaults new households to encrypted scopes and preserves existing migration state; PostgreSQL CI 49130585920 and CodeQL 49130585795 passed at 0db974d. Migration 030 adds membership-scoped encryptionRequired to account discovery; CI 49132081997 and CodeQL 49132081954 passed at 33a45e8. Vault Transit lifecycle response compatibility fixed in ac2a664 (2026-12-14; CI 49134496500, CodeQL 49134496368 passed). Combined isolated Vault lifecycle and PostgreSQL encrypted backup/restore acceptance passed at 66a09b9 (2026-12-14; CI 49135670898, CodeQL 49135670905). Household owner encryption UI (15443f6, 2026-12-14) adds explicit consent, account/session revalidation, failure recovery and policy confirmation; synthetic Chromium account smoke and 19 focused API/sync tests passed. Production KMS and restore acceptance remain pending.
