@@ -8,7 +8,7 @@ async function main() {
     if (!connectionString || !Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error('Invalid deployment authority configuration');
     }
-    const reader = createVerifiedPool(connectionString, process.env.LEARNFORGE_DEPLOYMENT_READER_DATABASE_CA_PATH);
+    const reader = createVerifiedPool(connectionString, process.env.LEARNFORGE_DEPLOYMENT_READER_DATABASE_CA_PATH, { spkiPins: process.env.LEARNFORGE_DEPLOYMENT_READER_DATABASE_SPKI_PINS });
     reader.on('error', () => console.error('Deployment authority database connection failed'));
     try {
         const handler = createDeploymentAuthorityHandler({

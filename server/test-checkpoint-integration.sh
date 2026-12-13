@@ -12,6 +12,7 @@ export LEARNFORGE_CHECKPOINT_WRITER_DATABASE_URL="postgresql://learnforge_ci_che
 export LEARNFORGE_CHECKPOINT_READER_DATABASE_URL="postgresql://learnforge_ci_checkpoint_reader:$reader_password@127.0.0.1/$PGDATABASE"
 export LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH="${LEARNFORGE_TEST_DATABASE_CA_PATH:?}"
 export LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH="$LEARNFORGE_TEST_DATABASE_CA_PATH"
+export LEARNFORGE_CHECKPOINT_WRITER_DATABASE_SPKI_PINS="${LEARNFORGE_TEST_DATABASE_SPKI_PINS:?}"
 export LEARNFORGE_CHECKPOINT_DATABASE_ID=synthetic_node
 export LEARNFORGE_SOURCE_QUIESCED=yes
 export LEARNFORGE_CHECKPOINT_EXPECTED_GENERATION=0
@@ -39,19 +40,29 @@ import { createCheckpointHandler } from './server/checkpoint-http.js';
 import { createPostgresCheckpointStore } from './server/checkpoint-postgres.js';
 const readerUrl = process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_URL;
 const ca = process.env.LEARNFORGE_CHECKPOINT_READER_DATABASE_CA_PATH;
-const reader = createVerifiedPool(readerUrl, ca);
-const wrongHost = createVerifiedPool(readerUrl.replace('@127.0.0.1/', '@localhost/'), ca);
-const wrongCa = createVerifiedPool(readerUrl, process.env.AUTHORITY_TEST_CERT);
+const pins = process.env.LEARNFORGE_TEST_DATABASE_SPKI_PINS;
+const options = { spkiPins: pins };
+const reader = createVerifiedPool(readerUrl, ca, options);
+const wrongPin = createVerifiedPool(readerUrl, ca, { spkiPins: '0'.repeat(64) });
+const rotating = createVerifiedPool(readerUrl, ca, { spkiPins: '0'.repeat(64) + ',' + pins });
+const wrongHost = createVerifiedPool(readerUrl.replace('@127.0.0.1/', '@localhost/'), ca, options);
+const wrongCa = createVerifiedPool(readerUrl, process.env.AUTHORITY_TEST_CERT, options);
 try {
     const result = await reader.query('SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()');
     assert.equal(result.rows[0].ssl, true);
     await assert.rejects(wrongHost.query('SELECT 1'), { code: 'ERR_TLS_CERT_ALTNAME_INVALID' });
     await assert.rejects(wrongCa.query('SELECT 1'), error => ['UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'].includes(error.code));
+    await assert.rejects(wrongPin.query('SELECT 1'), /Database TLS public key pin mismatch/);
+    await rotating.query('SELECT 1');
+    assert.throws(() => createVerifiedPool(readerUrl, ca), /trusted database SPKI/);
+    for (const invalid of ['', 'a'.repeat(63), pins + '\n', pins + ',bad', [pins, pins, pins].join(',')]) {
+        assert.throws(() => createVerifiedPool(readerUrl, ca, { spkiPins: invalid }), /trusted database SPKI/);
+    }
     for (const query of ['sslmode=disable', 'ssl=no-verify', 'host=localhost', 'sslrootcert=other.pem']) {
-        assert.throws(() => createVerifiedPool(`${readerUrl}?${query}`, ca), /query parameters are forbidden/);
+        assert.throws(() => createVerifiedPool(`${readerUrl}?${query}`, ca, options), /query parameters are forbidden/);
     }
 } finally {
-    await Promise.all([wrongHost.end(), wrongCa.end()]);
+    await Promise.all([wrongHost.end(), wrongCa.end(), wrongPin.end(), rotating.end()]);
 }
 const databaseId = process.env.LEARNFORGE_CHECKPOINT_DATABASE_ID;
 const token = randomBytes(32).toString('base64url');

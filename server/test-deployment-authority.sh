@@ -41,7 +41,7 @@ import { createVerifiedPool } from './server/database-tls.js';
 import { createDeploymentAuthorityHandler } from './server/deployment-authority.js';
 import { admitDeployment } from './server/deployment-admission.js';
 
-const pool = connectionString => createVerifiedPool(connectionString, process.env.LEARNFORGE_TEST_DATABASE_CA_PATH);
+const pool = connectionString => createVerifiedPool(connectionString, process.env.LEARNFORGE_TEST_DATABASE_CA_PATH, { spkiPins: process.env.LEARNFORGE_TEST_DATABASE_SPKI_PINS });
 const reader = pool(process.env.ADMISSION_READER_URL);
 const appPool = pool(process.env.ADMISSION_APP_URL);
 const identityPool = pool(process.env.ADMISSION_IDENTITY_URL);

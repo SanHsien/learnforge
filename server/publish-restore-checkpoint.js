@@ -20,7 +20,7 @@ async function main() {
     if (!connectionString || process.env.LEARNFORGE_SOURCE_QUIESCED !== 'yes' || process.argv.length !== 2) {
         throw new Error('Invalid checkpoint publisher configuration');
     }
-    const writer = createVerifiedPool(connectionString, process.env.LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH, { max: 1 });
+    const writer = createVerifiedPool(connectionString, process.env.LEARNFORGE_CHECKPOINT_WRITER_DATABASE_CA_PATH, { spkiPins: process.env.LEARNFORGE_CHECKPOINT_WRITER_DATABASE_SPKI_PINS, max: 1 });
     writer.on('error', () => console.error('Checkpoint writer connection failed'));
     try {
         const result = await publishCheckpoint({

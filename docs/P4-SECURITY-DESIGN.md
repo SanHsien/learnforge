@@ -114,3 +114,5 @@ PR #25（da63c80）已通過 PostgreSQL 整合 CI 49098144687 與 CodeQL 4909814
 PR #31（fb37058）的合成 PostgreSQL TLS 整合覆蓋五個 Node 連線池的共用安全設定，以及錯誤主機名、錯誤 CA 和 URL 參數覆寫拒絕。歷史 CI 49103588132、CodeQL 49103588108 記錄為成功。此證據不涵蓋 shell 資料庫工具、正式實例身分證明或實際憑證輪替。
 
 維護腳本（檢查點匯出、隔離還原、Epoch 清理）須明確設定單一 PGHOST 與純資料庫名稱 PGDATABASE；本機 Unix socket 必須明確指定絕對目錄，TCP 須提供 PGSSLROOTCERT，固定 verify-full、最低 TLS 1.2 並停用 GSS 加密協商。禁止 PGSERVICE、PGHOSTADDR、多主機和連線字串覆寫；仍須由部署環境管理 socket 權限、可信 CA 與實例身分。
+
+Node 服務的資料庫連線另須設定各角色對應的 `LEARNFORGE_*_DATABASE_SPKI_PINS`（與 `*_DATABASE_CA_PATH` 同前綴）。值為受信任伺服器公鑰 SPKI DER 的 SHA-256 小寫十六進位指紋；允許兩個以逗號分隔的指紋供受控金鑰輪替。由可信部署管理者透過 `openssl x509 -in server.pem -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r` 取得指紋，禁止從未驗證的遠端連線直接採信。輪替時先配置新舊指紋並重啟連線池，再部署新金鑰、確認連線，最後移除舊指紋並重啟。指紋驗證適用每次新建 TLS 連線，仍需 CA 與主機名稱驗證。若實例共用或複製私鑰，仍無法區分實例；正式私鑰隔離及獨立防回滾待實機驗收。
