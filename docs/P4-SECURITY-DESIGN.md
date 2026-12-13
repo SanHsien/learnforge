@@ -77,4 +77,4 @@
 
 部署維護排程可透過 bash server/purge-expired-epochs.sh 執行。以獨立維護身分及 libpq 外部連線設定執行，明確指定 PGDATABASE；預設每批 100、最多 10 批，每批獨立交易，連線與 SQL 執行具逾時，失敗回傳非零狀態。排程應限制併發並監控失敗。024 migration 建立 NOLOGIN 的 learnforge_epoch_maintenance 角色，只授予 schema USAGE 與清理函式 EXECUTE；部署時另建受限登入身分並授予該角色，不與應用或身分服務共用。正式排程及登入身分配置仍待部署驗證。
 
-外部權威檢查點讀取入口：設定 LEARNFORGE_CHECKPOINT_AUTHORITY_URL（HTTPS）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN，再執行 bash server/prepare-restored-database-from-authority.sh。入口以隨機 nonce 綁定請求與回應，並驗證資料庫識別、SHA-256 與 generation；權威服務異常時停止還原。generation 尚未與獨立單調儲存或部署啟動閘門連動；正式使用仍須確保來源停寫、還原隔離及權威服務的防回滾能力。
+外部權威檢查點讀取入口：設定 LEARNFORGE_CHECKPOINT_AUTHORITY_URL（HTTPS）、LEARNFORGE_CHECKPOINT_DATABASE_ID、LEARNFORGE_CHECKPOINT_AUTHORITY_TOKEN，以及由獨立可信部署設定提供的 LEARNFORGE_CHECKPOINT_MINIMUM_GENERATION（正安全整數），再執行 bash server/prepare-restored-database-from-authority.sh。入口以隨機 nonce 綁定請求與回應，並驗證資料庫識別、SHA-256 與 generation；權威服務異常時停止還原。缺失或不合法的最低版本會在網路請求前拒絕，權威回應低於最低版本也會拒絕；最低版本不得取自還原資料庫或備份，仍須由獨立權威來源維護並隨安全狀態更新。generation 尚未與獨立單調儲存或部署啟動閘門連動；正式使用仍須確保來源停寫、還原隔離及權威服務的防回滾能力。
