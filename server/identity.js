@@ -26,7 +26,7 @@ export async function createIdentityService({ issuer, clientId, clientSecret, re
         try {
             await client.query('BEGIN');
             await client.query(sql, args);
-            await beforeCommit();
+            await beforeCommit(client);
             await client.query('COMMIT');
         } catch (error) {
             try { await client.query('ROLLBACK'); } catch (rollbackError) { discard = rollbackError; }

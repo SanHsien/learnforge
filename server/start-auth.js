@@ -49,9 +49,9 @@ async function main() {
             clientId: required('LEARNFORGE_OIDC_CLIENT_ID'),
             clientSecret: required('LEARNFORGE_OIDC_CLIENT_SECRET'),
             redirectUri: new URL('/auth/callback', origin).href,
-            pool, beforeCommit: () => revalidate({ fresh: true }),
+            pool, beforeCommit: client => revalidate({ transaction: { client, kind: 'identity' } }),
         });
-        const handler = createAuthHandler({ identity, data: createDataAccess(appPool, { beforeCommit: () => revalidate({ fresh: true }) }), origin, csrfSecret: Buffer.from(secret, 'hex') });
+        const handler = createAuthHandler({ identity, data: createDataAccess(appPool, { beforeCommit: client => revalidate({ transaction: { client, kind: 'app' } }) }), origin, csrfSecret: Buffer.from(secret, 'hex') });
         const server = createServer(requireDeploymentAdmission(handler, revalidate));
         server.requestTimeout = 15000;
         server.headersTimeout = 10000;
