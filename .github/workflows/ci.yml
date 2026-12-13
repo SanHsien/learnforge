@@ -71,6 +71,8 @@ jobs:
           sudo -u postgres createdb learnforge_floor_ci
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_floor_ci < server/generation-floor.sql
           PGDATABASE=learnforge_checkpoint_ci bash server/test-deployment-authority.sh
+      - name: Systemd epoch maintenance failure alert
+        run: bash server/test-epoch-systemd.sh
       - name: Vault Transit lifecycle and encrypted PostgreSQL restore
         env:
           LEARNFORGE_TEST_PG_BASE: learnforge_ci
