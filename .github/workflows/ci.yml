@@ -61,6 +61,7 @@ jobs:
           sudo cp "$tls_dir/ca.pem" "$RUNNER_TEMP/learnforge-db-ca.pem"
           sudo chmod 644 "$RUNNER_TEMP/learnforge-db-ca.pem"
           export LEARNFORGE_TEST_DATABASE_CA_PATH="$RUNNER_TEMP/learnforge-db-ca.pem"
+          export LEARNFORGE_TEST_DATABASE_SPKI_PINS="$(sudo -u postgres openssl x509 -in "$tls_dir/server.pem" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
           bash server/test-maintenance-tls.sh
           sudo -u postgres createdb learnforge_checkpoint_ci
           sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/checkpoint-authority.sql

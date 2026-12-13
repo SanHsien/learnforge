@@ -18,8 +18,8 @@ async function main() {
     const port = Number(process.env.LEARNFORGE_AUTH_PORT ?? 8788);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid auth port');
     const appUrl = required('LEARNFORGE_APP_DATABASE_URL');
-    const pool = createVerifiedPool(required('LEARNFORGE_IDENTITY_DATABASE_URL'), required('LEARNFORGE_IDENTITY_DATABASE_CA_PATH'), { statementTimeout: 10000 });
-    const appPool = createVerifiedPool(appUrl, required('LEARNFORGE_APP_DATABASE_CA_PATH'), { statementTimeout: 10000 });
+    const pool = createVerifiedPool(required('LEARNFORGE_IDENTITY_DATABASE_URL'), required('LEARNFORGE_IDENTITY_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_IDENTITY_DATABASE_SPKI_PINS'), statementTimeout: 10000 });
+    const appPool = createVerifiedPool(appUrl, required('LEARNFORGE_APP_DATABASE_CA_PATH'), { spkiPins: required('LEARNFORGE_APP_DATABASE_SPKI_PINS'), statementTimeout: 10000 });
     appPool.on('error', () => console.error('Application database connection failed'));
     pool.on('error', () => console.error('Identity database connection failed'));
     try {
