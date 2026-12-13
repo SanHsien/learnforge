@@ -14,7 +14,7 @@ const epoch = '50000000-0000-0000-0000-000000000005';
 const operation = '60000000-0000-0000-0000-000000000006';
 const payload = { subject: { name: 'synthetic-private-material' }, attempts: [], versions: [] };
 
-function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, encrypted: false }, finished = { status: 'ok', revision: 1 }, snapshot, failWrap = false } = {}) {
+function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, encrypted: false }, finished = { status: 'ok', revision: 1 }, snapshot, migrationPrepared, migrationFinished = { status: 'ok' }, failWrap = false } = {}) {
     const queries = [];
     const calls = [];
     // Synthetic test-only KMS, with independently owned key buffers.
@@ -39,6 +39,8 @@ function fixture({ prepared = { status: 'prepared', revision: 0, payload: null, 
     const client = {
         async query(sql, params) {
             queries.push([sql, params]);
+            if (sql.includes('prepare_household_encryption')) return { rows: [{ result: migrationPrepared }] };
+            if (sql.includes('finish_household_encryption')) return { rows: [{ result: migrationFinished }] };
             if (sql.includes('encrypted_sync_prepare')) return { rows: [{ result: prepared }] };
             if (sql.includes('encrypted_sync_finish')) return { rows: [{ result: finished }] };
             if (sql.includes('encrypted_sync_snapshot')) return { rows: [{ result: snapshot }] };
@@ -92,4 +94,32 @@ test('encrypted snapshots and replay conflicts decrypt with the stored scope rev
     assert.equal(conflict.revision, 2);
     assert.deepEqual(conflict.payload, payload);
     assert.ok(!queries.some(([sql]) => sql.includes('encrypted_sync_finish')));
+});
+
+test('household migration encrypts existing scopes at their original revisions', async () => {
+    const { data, queries, familyEnvelope } = fixture({
+        migrationPrepared: { status: 'ok', required: false, scopes: [{ ...scope, revision: 4, payload }] },
+    });
+    assert.deepEqual(await data.enableHouseholdEncryption(token, scope.householdId), { status: 'ok' });
+    const finish = queries.find(([sql]) => sql.includes('finish_household_encryption'))[1];
+    const [entry] = JSON.parse(finish[1]);
+    assert.deepEqual(Object.keys(entry).sort(), ['envelope', 'learnerId', 'revision', 'subjectId']);
+    assert.equal(entry.revision, 4);
+    assert.ok(!JSON.stringify(queries).includes(payload.subject.name));
+    assert.deepEqual(await familyEnvelope.decrypt({ ...scope, revision: 4 }, entry.envelope), payload);
+    assert.equal(queries.at(-1)[0], 'COMMIT');
+});
+
+test('household migration authorizes before KMS and rolls back on encryption failure', async () => {
+    const denied = fixture({ migrationPrepared: { status: 'forbidden' } });
+    assert.deepEqual(await denied.data.enableHouseholdEncryption(token, scope.householdId), { status: 'forbidden' });
+    assert.equal(denied.calls.length, 0);
+    assert.ok(!denied.queries.some(([sql]) => sql.includes('finish_household_encryption')));
+    const failure = fixture({
+        migrationPrepared: { status: 'ok', scopes: [{ ...scope, revision: 4, payload }] },
+        failWrap: true,
+    });
+    await assert.rejects(failure.data.enableHouseholdEncryption(token, scope.householdId), /KMS unavailable/);
+    assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+    assert.ok(!failure.queries.some(([sql]) => sql.includes('finish_household_encryption')));
 });

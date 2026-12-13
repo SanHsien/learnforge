@@ -67,6 +67,29 @@ export function createDataAccess(pool, { beforeCommit = async () => {}, familyEn
         });
     }
     return {
+        async enableHouseholdEncryption(session, householdId) {
+            if (!familyEnvelope) throw new Error('Household encryption requires KMS');
+            return transaction(session, 'BEGIN', async client => {
+                const { rows: [row] } = await client.query(
+                    'SELECT learnforge.prepare_household_encryption($1::uuid) AS result', [householdId]);
+                const prepared = row.result;
+                if (['forbidden', 'unauthenticated'].includes(prepared.status)) return { status: prepared.status };
+                if (prepared.status !== 'ok' || !Array.isArray(prepared.scopes)) {
+                    throw new Error('Invalid household encryption preparation');
+                }
+                const envelopes = [];
+                for (const { learnerId, subjectId, revision, payload } of prepared.scopes) {
+                    if (!Number.isSafeInteger(revision) || revision < 1) throw new Error('Invalid scope revision');
+                    const envelope = await familyEnvelope.encrypt({ householdId, learnerId, subjectId, revision }, payload);
+                    envelopes.push({ learnerId, subjectId, revision, envelope });
+                }
+                const { rows: [finished] } = await client.query(
+                    'SELECT learnforge.finish_household_encryption($1::uuid,$2::jsonb) AS result',
+                    [householdId, JSON.stringify(envelopes)]);
+                if (finished.result.status !== 'ok') throw new Error('Household encryption finalization failed');
+                return { status: 'ok' };
+            });
+        },
         async importHousehold(session, householdId, groups) {
             return write(session, 'SELECT learnforge.import_household($1::uuid, $2::jsonb) AS result',
                 [householdId, JSON.stringify(groups)]);
