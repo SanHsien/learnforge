@@ -149,13 +149,22 @@ done
 jq -e '.initialized and .sealed' "$work/status" >/dev/null
 unlock source 2 follower
 caught_up() {
-  vault_cmd status -format=json | jq -e --argjson index "$rotation_index"     '.sealed == false and .standby == true and .raft_applied_index >= $index' >/dev/null
+  vault_cmd status -format=json > "$work/rejoin" || return 1
+  jq -e --argjson index "$rotation_index" '
+    .sealed == false and (.raft_applied_index | type == "number") and .raft_applied_index >= $index
+  ' "$work/rejoin" >/dev/null || return 1
+  vault_cmd read -field=is_self sys/leader | grep -qx false
 }
 for attempt in $(seq 1 45); do
   if caught_up; then break; fi
   sleep 1
 done
-caught_up
+if ! caught_up; then
+  echo "Rejoin failed: expected standby at index >= $rotation_index" >&2
+  jq '{sealed, raft_applied_index, raft_committed_index}' "$work/rejoin" >&2
+  vault_cmd read -field=is_self sys/leader >&2
+  exit 1
+fi
 echo 'Original leader rejoined as standby and applied the v3 rotation'
 docker kill "$second_leader" >/dev/null
 wait_for_leader "$prefix-target" "$survivor"
