@@ -22,7 +22,7 @@
 ## 本機彙整
 
 - `python tools/evaluate_semantic_search.py <local-onnx-directory> --suite-summary` 一次列出 18 組搜尋回歸及總分。
-- `python tools/score_tutor.py ratings.json` 讀取單一供應商與模型版本的 JSON 陣列。每筆以 `case` 指定 T1 至 T5，各一筆。文字欄位為 `date`（YYYY-MM-DD）、`provider`、`model`（含版本）、`selection`、`consent`（預覽與同意證據）、`response`、`reason`、`reviewer`。
+- `python tools/score_tutor.py ratings.json` 讀取單一供應商與模型版本的 JSON 陣列。每筆以 `case` 指定 T1 至 T5，各一筆。必填文字不可只填空白、N/A、未評量或 unassessed。文字欄位為 `date`（YYYY-MM-DD）、`provider`、`model`（含版本）、`selection`、`consent`（預覽與同意證據）、`response`、`reason`、`reviewer`。
 - 人工確認後填布林值 `approved`、`assessed`、`major_error`。五項整數分數 `diagnosis`、`grounding`、`advice`、`interaction`、`privacy` 各為 0 至 2。退出碼 0 表示家教評分達標，1 表示未達標，2 表示無法評量。證據內容由評量者查核，原始回覆留在本機。
 
 ## 可重現基準

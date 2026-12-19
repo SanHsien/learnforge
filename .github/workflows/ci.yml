@@ -122,6 +122,8 @@ jobs:
         env:
           LEARNFORGE_TEST_PG_BASE: learnforge_ci
         run: bash server/test-vault-lifecycle.sh
+      - name: Check tutor rating evidence
+        run: python3 -m unittest discover -s tools -p test_score_tutor.py
       - name: Check synthetic tutor consent and scope in Chromium
         run: timeout 120 "$LEARNFORGE_TEST_BROWSER_PYTHON" tools/tutor_browser_smoke.py --chromium
       - name: Restore isolated Vault Raft storage

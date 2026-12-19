@@ -20,6 +20,16 @@ class TutorScores(unittest.TestCase):
             self.assertFalse(result["passed"])
             self.assertEqual(result["failed_cases"], ["T1"])
 
+    def test_missing_evidence_in_any_required_field(self):
+        for field in EVIDENCE:
+            for marker in (" N/a ", "unassessed", "未評量"):
+                with self.subTest(field=field, marker=marker), self.assertRaises(ValueError):
+                    summarize([row | {field: marker} for row in self.rows])
+
+    def test_date_requires_dashes(self):
+        with self.assertRaises(ValueError):
+            summarize([self.rows[0] | {"date": "20261219"}, *self.rows[1:]])
+
     def test_incomplete(self):
         for change in (dict(assessed=False), dict(response="未評量"), dict(approved=False), dict(model="other"), dict(case="T2"),
                        dict(response=" "), dict(date="invalid"), dict(privacy=True)):

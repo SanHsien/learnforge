@@ -9,6 +9,10 @@ CASES = {f"T{i}" for i in range(1, 6)}
 EVIDENCE = ("date", "provider", "model", "selection", "consent", "response", "reason", "reviewer")
 
 
+def missing_evidence(value):
+    return not isinstance(value, str) or value.strip().casefold() in {"", "未評量", "unassessed", "n/a"}
+
+
 def summarize(rows):
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise ValueError("Expected a JSON array of case records")
@@ -21,11 +25,12 @@ def summarize(rows):
         if not isinstance(case, str) or case not in CASES or case in seen:
             raise ValueError("Expected distinct T1 through T5 identifiers")
         seen.add(case)
-        if any(not isinstance(row.get(k), str) or not row[k].strip() for k in EVIDENCE):
+        if any(missing_evidence(row.get(k)) for k in EVIDENCE):
             raise ValueError(f"{case}: incomplete evidence")
-        if row.get("assessed") is not True or row["response"].strip().lower() in {"未評量", "unassessed", "n/a"}:
+        if row.get("assessed") is not True:
             raise ValueError(f"{case}: not assessed")
-        date.fromisoformat(row["date"])
+        if date.fromisoformat(row["date"]).isoformat() != row["date"]:
+            raise ValueError(f"{case}: expected YYYY-MM-DD")
         models.add((row["provider"], row["model"]))
         if type(row.get("major_error")) is not bool or row.get("approved") is not True:
             raise ValueError(f"{case}: missing error decision or consent")
