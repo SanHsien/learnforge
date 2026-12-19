@@ -20,7 +20,7 @@
 | 項目 | 為什麼 | 驗收方式 | 建議執行者 | 證據 |
 | --- | --- | --- | --- | --- |
 | P3 AI 自適應診斷、語意搜尋與家教 | 本機診斷、搜尋、儀表板與家教已實作。搜尋回歸 134/134，圖書館、紡織與製圖新題首測 21/24、修後 24/24。T1–T5 已通過模擬供應商的瀏覽器資料界線測試，仍待真實供應商逐案回覆與人工評分，Qwen3 0.6B／4B 未採納為預設。 | 依 [P3 評量規準](docs/P3-EVALUATION.md)；第三方 AI 傳輸須逐次預覽並同意 | 開發代理 | [P3 評量](docs/P3-EVALUATION.md) |
-| P4 帳號、授權、雲端同步與加密備份 | 家庭預設加密、遷移、匯入、Vault 金鑰輪替、Raft 快照跨節點復原與資料庫還原已通過隔離測試。三取二解封、重建三節點、主節點故障接管與輪替至 v3 已通過[隔離演練](docs/P4-VAULT-RUNBOOK.md)。Chromium 雙裝置透過 HTTPS、PostgreSQL TLS 與 Vault 完成加密同步及還原（[CI 49800833974](https://github.com/SanHsien/learnforge/actions/runs/49800833974)）。三叢集、合成 OIDC 登入與清理告警另有隔離驗收。 | 正式 OIDC 登入及瀏覽器憑證信任本階段不驗收（缺私有部署網址與供應商設定）。其餘待驗項目包括正式部署同步、正式實例證明與獨立防回滾實機驗收、正式部署清理排程驗收、金鑰管理及獨立安全與隱私審查 | 開發代理 | [P4 安全設計](docs/P4-SECURITY-DESIGN.md)、[部署授權](docs/P4-DEPLOYMENT-RUNBOOK.md)、[清理告警](docs/P4-EPOCH-MAINTENANCE-RUNBOOK.md) |
+| P4 帳號、授權、雲端同步與加密備份 | 家庭預設加密、遷移、匯入、Vault 金鑰輪替、Raft 快照跨節點復原與資料庫還原已通過隔離測試。[Raft 隔離演練](docs/P4-VAULT-RUNBOOK.md)涵蓋三取二解封、三節點重建、舊主節點追趕、兩次接管及輪替至 v4。Chromium 雙裝置透過 HTTPS、PostgreSQL TLS 與 Vault 完成加密同步及還原（[CI 49800833974](https://github.com/SanHsien/learnforge/actions/runs/49800833974)）。三叢集、合成 OIDC 登入與清理告警另有隔離驗收。 | 正式 OIDC 登入及瀏覽器憑證信任本階段不驗收（缺私有部署網址與供應商設定）。其餘待驗項目包括正式部署同步、正式實例證明與獨立防回滾實機驗收、正式部署清理排程驗收、金鑰管理及獨立安全與隱私審查 | 開發代理 | [P4 安全設計](docs/P4-SECURITY-DESIGN.md)、[部署授權](docs/P4-DEPLOYMENT-RUNBOOK.md)、[清理告警](docs/P4-EPOCH-MAINTENANCE-RUNBOOK.md) |
 
 ## 中期：等條件成立再做
 

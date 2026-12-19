@@ -6,6 +6,8 @@
 
 ## 2026-12-19｜P4 復原與維運
 
+新增第二次故障演練。舊主節點沿用原磁碟，必須以本機 Raft 套用索引證明已同步 v3，才能終止接管中的主節點。驗收要求再度選主、解密前三代密文並提交 v4。範圍限單機 Docker 內部網路。
+
 `27b03b7` 補上 Vault 儲存復原。移除來源後，在新節點還原 Raft 快照，兩代 Transit 密文均可解密（[CI 50456391338](https://github.com/SanHsien/learnforge/actions/runs/50456391338)）。[部署授權](docs/P4-DEPLOYMENT-RUNBOOK.md)與[清理告警](docs/P4-EPOCH-MAINTENANCE-RUNBOOK.md)收錄操作與失敗處理。`57f2773` 以第一與第三份解封，還原後擴至三個投票節點，強制終止主節點，新主節點解密 v1/v2 並完成 v3 加解密（[CI 50461443414](https://github.com/SanHsien/learnforge/actions/runs/50461443414)）。正式部署授權、金鑰保管與外部告警送達待實機驗收。
 
 ## 2026-12-19｜P3 評量工具

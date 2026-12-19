@@ -21,7 +21,7 @@ start_node() {
   docker run -d --name "$node" --network "$prefix" --cap-drop ALL \
     --user vault --env VAULT_ADDR=http://127.0.0.1:8200 \
     --entrypoint sh hashicorp/vault:1.19.5 -ec \
-    'mkdir /tmp/raft; echo "$1" > /tmp/server.json; exec vault server -config=/tmp/server.json' sh "${config//HOST/$node}" >/dev/null
+    'mkdir -p /tmp/raft; echo "$1" > /tmp/server.json; exec vault server -config=/tmp/server.json' sh "${config//HOST/$node}" >/dev/null
   for attempt in $(seq 1 30); do
     if vault_cmd status -format=json > "$work/status" 2>/dev/null; then break; fi
     if jq -e '.initialized == false' "$work/status" >/dev/null; then break; fi
@@ -111,14 +111,19 @@ vault_cmd operator raft list-peers -format=json |
   jq -e --arg id "$node" '.data.config.servers | length == 3 and all(.[]; .voter) and any(.[]; .node_id == $id and .leader)' >/dev/null
 echo 'Restored Raft cluster has three voters'
 docker kill "$node" >/dev/null
-for attempt in $(seq 1 30); do
-  for peer in b c; do
-    node="$prefix-$peer"
-    if vault_cmd read -field=is_self sys/leader 2>/dev/null | grep -qx true; then break 2; fi
+wait_for_leader() {
+  local attempt peer
+  for attempt in $(seq 1 30); do
+    for peer in "$@"; do
+      node="$peer"
+      if vault_cmd read -field=is_self sys/leader 2>/dev/null | grep -qx true; then return 0; fi
+    done
+    sleep 1
   done
-  sleep 1
-done
-vault_cmd read -field=is_self sys/leader | grep -qx true
+  echo 'Raft election timed out' >&2
+  return 1
+}
+wait_for_leader "$prefix-b" "$prefix-c"
 verify_keys
 # A committed rotation demonstrates that the surviving majority can write.
 vault_cmd write -f transit/keys/demo/rotate >/dev/null
@@ -128,3 +133,34 @@ cipher=$(vault_cmd write -field=ciphertext transit/encrypt/demo "plaintext=$(cat
 echo 'New leader decrypted v1/v2 and committed v3 after abrupt leader loss'
 echo 'Vault 2-of-3 quorum enforced with alternate recovery pair'
 echo 'Vault Raft restore decrypted Transit v1 and v2 after source removal'
+
+# Keep the failed node's original disk. Forwarded reads alone cannot prove catch-up.
+second_leader=$node
+survivor="$prefix-b"
+if [[ "$second_leader" == "$survivor" ]]; then survivor="$prefix-c"; fi
+rotation_index=$(vault_cmd status -format=json | jq -er '.raft_committed_index | select(. > 0)')
+node="$prefix-target"
+docker start "$node" >/dev/null
+for attempt in $(seq 1 30); do
+  vault_cmd status -format=json > "$work/status" 2>/dev/null || true
+  if jq -e '.initialized and .sealed' "$work/status" >/dev/null; then break; fi
+  sleep 1
+done
+jq -e '.initialized and .sealed' "$work/status" >/dev/null
+unlock source 2 follower
+caught_up() {
+  vault_cmd status -format=json | jq -e --argjson index "$rotation_index"     '.sealed == false and .standby == true and .raft_applied_index >= $index' >/dev/null
+}
+for attempt in $(seq 1 45); do
+  if caught_up; then break; fi
+  sleep 1
+done
+caught_up
+echo 'Original leader rejoined as standby and applied the v3 rotation'
+docker kill "$second_leader" >/dev/null
+wait_for_leader "$prefix-target" "$survivor"
+verify_keys
+[[ "$(vault_cmd write -field=plaintext transit/decrypt/demo "ciphertext=$cipher")" == "$(cat "$work/plain1")" ]]
+vault_cmd write -f transit/keys/demo/rotate >/dev/null
+[[ "$(vault_cmd read -field=latest_version transit/keys/demo)" == 4 ]]
+echo 'Second failover decrypted v1/v2/v3 and committed v4'
