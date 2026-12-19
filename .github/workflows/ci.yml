@@ -1,0 +1,139 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Test learner and subject isolation
+        run: npm test
+      - name: JavaScript syntax
+        run: |
+          for file in src/*.js server/*.js tests/*.js; do node --check "$file"; done
+      - name: PostgreSQL authorization
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb learnforge_ci
+          for file in server/001-identity.sql server/002-access.sql server/003-sessions.sql server/004-roles.sql server/005-session-access.sql server/006-session-rotation.sql server/007-membership-revocation.sql server/008-household-provisioning.sql server/009-subject-provisioning.sql server/010-revocation-locking.sql server/011-invitation-management.sql server/012-guardian-assignments.sql server/013-household-import.sql server/014-sync-revisions.sql server/015-sync-history.sql server/016-sync-identities.sql server/017-sync-legacy-history.sql server/018-subject-deletion.sql server/019-sync-ledger-minimization.sql server/020-subject-deletion-access.sql server/021-sync-replay-window.sql server/022-sync-epoch-cleanup.sql server/023-restore-fingerprint.sql server/024-epoch-maintenance-role.sql server/025-deployment-cluster-id.sql server/026-encrypted-scope.sql server/027-family-encryption.sql server/028-encrypted-import.sql server/029-default-household-encryption.sql server/030-account-encryption-status.sql server/test-access.sql server/test-sessions.sql server/test-roles.sql server/test-membership-revocation.sql server/test-household-provisioning.sql server/test-household-import.sql server/test-sync-revisions.sql server/test-encrypted-scope.sql server/test-family-encryption.sql server/test-encrypted-import.sql server/test-restore-fingerprint.sql server/test-epoch-maintenance-role.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_ci < "$file"
+          done
+          bash server/test-session-concurrency.sh
+          bash server/test-revocation-concurrency.sh
+          bash server/test-maintenance-connection.sh
+          bash server/test-restore-drill.sh
+          bash server/test-epoch-maintenance.sh
+          # Dedicated synthetic CA and server certificate for PostgreSQL TCP tests.
+          tls_dir=$(sudo -u postgres mktemp -d /tmp/learnforge-pg-tls.XXXXXX)
+          sudo -u postgres openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$tls_dir/ca.key" -out "$tls_dir/ca.pem" -subj /CN=LearnForge-CI-CA -addext basicConstraints=critical,CA:TRUE
+          sudo -u postgres openssl req -new -newkey rsa:2048 -nodes -keyout "$tls_dir/server.key" -out "$tls_dir/server.csr" -subj /CN=learnforge-ci
+          printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' | sudo -u postgres tee "$tls_dir/server.ext" >/dev/null
+          sudo -u postgres openssl x509 -req -in "$tls_dir/server.csr" -CA "$tls_dir/ca.pem" -CAkey "$tls_dir/ca.key" -CAcreateserial -days 1 -extfile "$tls_dir/server.ext" -out "$tls_dir/server.pem"
+          sudo chmod 600 "$tls_dir/server.key"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file = '$tls_dir/server.pem'"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file = '$tls_dir/server.key'"
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl = 'on'"
+          sudo systemctl restart postgresql
+          sudo cp "$tls_dir/ca.pem" "$RUNNER_TEMP/learnforge-db-ca.pem"
+          sudo chmod 644 "$RUNNER_TEMP/learnforge-db-ca.pem"
+          export LEARNFORGE_TEST_DATABASE_CA_PATH="$RUNNER_TEMP/learnforge-db-ca.pem"
+          export LEARNFORGE_TEST_DATABASE_SPKI_PINS="$(sudo -u postgres openssl x509 -in "$tls_dir/server.pem" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+          printf 'LEARNFORGE_TEST_DATABASE_CA_PATH=%s\nLEARNFORGE_TEST_DATABASE_SPKI_PINS=%s\n' "$LEARNFORGE_TEST_DATABASE_CA_PATH" "$LEARNFORGE_TEST_DATABASE_SPKI_PINS" >> "$GITHUB_ENV"
+          bash server/test-maintenance-tls.sh
+          bash server/test-oidc-tls.sh
+          sudo -u postgres createdb learnforge_checkpoint_ci
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/checkpoint-authority.sql
+          PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-authority.sh
+          PGDATABASE=learnforge_checkpoint_ci bash server/test-checkpoint-integration.sh
+          pg_version=$(pg_lsclusters --no-header | awk '$2 == "main" && $3 == 5432 {print $1}')
+          test -n "$pg_version"
+          sudo pg_createcluster "$pg_version" learnforge_floor --port 55432 --start
+          trap 'sudo pg_dropcluster --stop "$pg_version" learnforge_authority; sudo pg_dropcluster --stop "$pg_version" learnforge_floor' EXIT
+          floor_tls=$(sudo -u postgres mktemp -d /tmp/learnforge-floor-tls.XXXXXX)
+          sudo -u postgres openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$floor_tls/ca.key" -out "$floor_tls/ca.pem" -subj /CN=LearnForge-Floor-CI-CA -addext basicConstraints=critical,CA:TRUE
+          sudo -u postgres openssl req -new -newkey rsa:2048 -nodes -keyout "$floor_tls/server.key" -out "$floor_tls/server.csr" -subj /CN=learnforge-floor-ci
+          printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' | sudo -u postgres tee "$floor_tls/server.ext" >/dev/null
+          sudo -u postgres openssl x509 -req -in "$floor_tls/server.csr" -CA "$floor_tls/ca.pem" -CAkey "$floor_tls/ca.key" -CAcreateserial -days 1 -extfile "$floor_tls/server.ext" -out "$floor_tls/server.pem"
+          sudo chmod 600 "$floor_tls/server.key"
+          sudo -u postgres psql -p 55432 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file = '$floor_tls/server.pem'"
+          sudo -u postgres psql -p 55432 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file = '$floor_tls/server.key'"
+          sudo -u postgres psql -p 55432 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl = 'on'"
+          sudo pg_ctlcluster "$pg_version" learnforge_floor restart
+          sudo cp "$floor_tls/ca.pem" "$RUNNER_TEMP/learnforge-floor-ca.pem"
+          sudo chmod 644 "$RUNNER_TEMP/learnforge-floor-ca.pem"
+          export ADMISSION_FLOOR_CA_PATH="$RUNNER_TEMP/learnforge-floor-ca.pem"
+          export ADMISSION_FLOOR_SPKI_PINS="$(sudo -u postgres openssl x509 -in "$floor_tls/server.pem" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+          export ADMISSION_FLOOR_PORT=55432
+          sudo pg_createcluster "$pg_version" learnforge_authority --port 55433 --start
+          authority_tls=$(sudo -u postgres mktemp -d /tmp/learnforge-authority-tls.XXXXXX)
+          sudo -u postgres openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$authority_tls/ca.key" -out "$authority_tls/ca.pem" -subj /CN=LearnForge-Authority-CI-CA -addext basicConstraints=critical,CA:TRUE
+          sudo -u postgres openssl req -new -newkey rsa:2048 -nodes -keyout "$authority_tls/server.key" -out "$authority_tls/server.csr" -subj /CN=learnforge-authority-ci
+          printf 'subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n' | sudo -u postgres tee "$authority_tls/server.ext" >/dev/null
+          sudo -u postgres openssl x509 -req -in "$authority_tls/server.csr" -CA "$authority_tls/ca.pem" -CAkey "$authority_tls/ca.key" -CAcreateserial -days 1 -extfile "$authority_tls/server.ext" -out "$authority_tls/server.pem"
+          sudo chmod 600 "$authority_tls/server.key"
+          sudo -u postgres psql -p 55433 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_cert_file = '$authority_tls/server.pem'"
+          sudo -u postgres psql -p 55433 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl_key_file = '$authority_tls/server.key'"
+          sudo -u postgres psql -p 55433 -X -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET ssl = 'on'"
+          sudo pg_ctlcluster "$pg_version" learnforge_authority restart
+          sudo cp "$authority_tls/ca.pem" "$RUNNER_TEMP/learnforge-authority-ca.pem"
+          sudo chmod 644 "$RUNNER_TEMP/learnforge-authority-ca.pem"
+          export ADMISSION_AUTHORITY_CA_PATH="$RUNNER_TEMP/learnforge-authority-ca.pem"
+          export ADMISSION_AUTHORITY_SPKI_PINS="$(sudo -u postgres openssl x509 -in "$authority_tls/server.pem" -pubkey -noout | openssl pkey -pubin -outform DER | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+          export ADMISSION_AUTHORITY_PORT=55433
+          sudo -u postgres createdb -p "$ADMISSION_FLOOR_PORT" learnforge_floor_ci
+          sudo -u postgres psql -p "$ADMISSION_FLOOR_PORT" -X -v ON_ERROR_STOP=1 -d learnforge_floor_ci < server/generation-floor.sql
+          sudo -u postgres createdb -p "$ADMISSION_AUTHORITY_PORT" learnforge_checkpoint_ci
+          sudo -u postgres psql -p "$ADMISSION_AUTHORITY_PORT" -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/checkpoint-authority.sql
+          sudo -u postgres psql -p "$ADMISSION_AUTHORITY_PORT" -X -v ON_ERROR_STOP=1 -d learnforge_checkpoint_ci < server/deployment-authority.sql
+          PGDATABASE=learnforge_checkpoint_ci bash server/test-deployment-authority.sh
+      - name: Systemd epoch maintenance failure alert
+        run: bash server/test-epoch-systemd.sh
+      - name: Install pinned Chromium for encrypted browser synchronization
+        run: |
+          python3 -m venv "$RUNNER_TEMP/vault-browser-venv"
+          "$RUNNER_TEMP/vault-browser-venv/bin/python" -m pip install playwright==1.65.2 pillow==13.0.0
+          "$RUNNER_TEMP/vault-browser-venv/bin/python" -m playwright install --with-deps chromium
+          printf 'LEARNFORGE_TEST_BROWSER_PYTHON=%s\n' "$RUNNER_TEMP/vault-browser-venv/bin/python" >> "$GITHUB_ENV"
+      - name: Vault Transit lifecycle and encrypted PostgreSQL restore
+        env:
+          LEARNFORGE_TEST_PG_BASE: learnforge_ci
+        run: bash server/test-vault-lifecycle.sh
+      - name: Check synthetic tutor consent and scope in Chromium
+        run: timeout 120 "$LEARNFORGE_TEST_BROWSER_PYTHON" tools/tutor_browser_smoke.py --chromium
+      - name: Restore isolated Vault Raft storage
+        run: timeout 300 bash server/test-vault-storage-restore.sh
+      - name: Install pinned media decoding dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/media-venv"
+          "$RUNNER_TEMP/media-venv/bin/python" -m pip install --only-binary=:all: av==16.1.0 numpy==2.5.5
+          "$RUNNER_TEMP/media-venv/bin/python" -c 'import av, numpy; print(av.__version__, numpy.__version__)'
+      - name: Linux delegated cgroup v2 and transcription tests
+        run: |
+          sudo systemd-run --scope --property=Delegate=yes \
+            --working-directory="$GITHUB_WORKSPACE" \
+            --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
+            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh"

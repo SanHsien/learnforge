@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule LearnForge expired synchronization epoch cleanup
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+Unit=learnforge-epoch-cleanup.service
+
+[Install]
+WantedBy=timers.target

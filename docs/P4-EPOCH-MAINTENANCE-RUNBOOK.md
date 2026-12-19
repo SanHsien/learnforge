@@ -1,0 +1,36 @@
+# P4 過期 epoch 清理與告警
+
+## 安裝
+
+在已備份的目標部署確認 PostgreSQL 用戶端、bash、專用系統帳號與群組 learnforge-maintenance 及最低權限的資料庫維護登入已就緒。以管理員從 repo 根目錄執行，首次安裝才複製範本。
+
+~~~sh
+install -d -m 0755 /opt/learnforge/server /etc/learnforge
+install -m 0755 server/purge-expired-epochs.sh server/maintenance-connection.sh /opt/learnforge/server/
+install -m 0644 deploy/systemd/learnforge-epoch-cleanup* /etc/systemd/system/
+install -m 0600 deploy/systemd/epoch-maintenance.env.example /etc/learnforge/epoch-maintenance.env
+~~~
+
+填入實際 PGHOST、PGDATABASE、PGUSER，維持 PGSSLMODE=verify-full。將可信 CA 放在 /etc/learnforge/maintenance-ca.pem，允許維護帳號讀取。由秘密管理服務建立 /etc/learnforge/maintenance.pgpass，擁有者為 learnforge-maintenance，權限 0600。先核對目標及保留政策，手動啟動即會刪除過期資料。
+
+~~~sh
+systemctl daemon-reload
+systemctl start learnforge-epoch-cleanup.service
+journalctl -u learnforge-epoch-cleanup.service -n 20 --no-pager
+systemctl enable --now learnforge-epoch-cleanup.timer
+systemctl list-timers learnforge-epoch-cleanup.timer
+~~~
+
+首次執行成功再啟用計時器。每小時觸發，隨機延遲最多五分鐘，停機錯過的排程會補跑。預設每批 100 筆、最多 10 批。出現 batch limit reached 即使退出碼為零也要追蹤積壓，依資料庫負載調整批次並維持在八分鐘逾時內。
+
+## 告警與復原
+
+1. 將 learnforge-epoch-cleanup-failure.service 的「LearnForge epoch cleanup failed」錯誤轉送值班通道。另監控批次警告及計時器停止，兩者可能不會觸發 OnFailure。
+2. 僅在隔離測試機依 server/test-epoch-systemd.sh 演練。暫停計時器，備份環境檔，將 LEARNFORGE_CLEANUP_MAX_BATCHES 暫設為 0，手動啟動服務應失敗。用下列指令比對事件時間與值班端收件紀錄。只有 journal 紀錄時，外部送達仍待驗收。
+
+~~~sh
+journalctl -u learnforge-epoch-cleanup.service -u learnforge-epoch-cleanup-failure.service --since '10 minutes ago' --no-pager
+~~~
+
+3. 還原環境檔。實際事故先查連線、CA、登入權限與逾時，再執行 `systemctl reset-failed learnforge-epoch-cleanup.service`，手動重跑成功後啟動計時器。記錄結果與下次觸發時間。
+4. 需要撤回時執行 `systemctl disable --now learnforge-epoch-cleanup.timer`，另確認執行中的服務已結束，還原上一版單元及設定後執行 `systemctl daemon-reload`。停用排程無法復原已刪資料，誤刪須先隔離並依備份程序復原。

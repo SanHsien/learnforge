@@ -1,0 +1,209 @@
+name: Linux real Whisper acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      architecture:
+        description: CPU architecture for the real Whisper acceptance runner
+        type: choice
+        options:
+          - x64
+          - arm64
+        default: x64
+      pid_diagnostic:
+        description: Run a short synthetic PID contention diagnostic
+        type: boolean
+        default: false
+      cpu_single_thread:
+        description: Use production platform defaults for a normal hour (false opts into two-thread diagnostics)
+        type: boolean
+        default: true
+      compare_vad_preload:
+        description: Compare normal and early Silero VAD initialization on the same ARM64 runner
+        type: boolean
+        default: false
+      compare_isolated_vad:
+        description: Compare normal and isolated Silero VAD on the same ARM64 runner
+        type: boolean
+        default: false
+      isolated_vad_hour:
+        description: Run the full ARM64 two-thread hour with isolated VAD
+        type: boolean
+        default: false
+      restrict_cpu_affinity:
+        description: Limit the diagnostic process tree to two available CPUs before native libraries load
+        type: boolean
+        default: false
+      compare_batch_sizes:
+        description: Compare batch sizes 2 and 4 in the same runner using synthetic HTTP jobs
+        type: boolean
+        default: false
+      compare_beam_sizes:
+        description: Compare beam sizes 5 and 3 on one ARM64 runner with synthetic HTTP jobs
+        type: boolean
+        default: false
+      compare_thread_counts:
+        description: Compare native thread-count snapshots for one and two CPU threads on ARM64
+        type: boolean
+        default: false
+      phase_timing:
+        description: Profile one 600-second synthetic ARM64 HTTP transcription
+        type: boolean
+        default: false
+      compare_compute_types:
+        description: Compare supported int8 and float32 in the same runner using short synthetic HTTP jobs
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  real-whisper:
+    runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify runner architecture
+        env:
+          EXPECTED_ARCH: ${{ inputs.architecture }}
+        run: |
+          actual=$(uname -m)
+          echo "Runner architecture: $actual (requested: $EXPECTED_ARCH)"
+          case "$EXPECTED_ARCH:$actual" in
+            x64:x86_64|arm64:aarch64) ;;
+            *) exit 1 ;;
+          esac
+      - name: Install synthetic speech and real model dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng time strace
+          python3 -m venv "$RUNNER_TEMP/media-venv"
+          "$RUNNER_TEMP/media-venv/bin/python" -m pip install --only-binary=:all: faster-whisper==1.2.1 av==16.1.0 numpy==2.5.5
+          lscpu
+          free -m
+          espeak-ng --voices=cmn
+          "$RUNNER_TEMP/media-venv/bin/python" -c 'from faster_whisper.utils import download_model; download_model("small")'
+      - name: Real CPU HTTP transcription in delegated cgroup
+        env:
+          PID_DIAGNOSTIC: ${{ inputs.pid_diagnostic }}
+          CPU_SINGLE_THREAD: ${{ inputs.cpu_single_thread }}
+          RESTRICT_CPU_AFFINITY: ${{ inputs.restrict_cpu_affinity }}
+          COMPARE_COMPUTE_TYPES: ${{ inputs.compare_compute_types }}
+          COMPARE_BATCH_SIZES: ${{ inputs.compare_batch_sizes }}
+          COMPARE_BEAM_SIZES: ${{ inputs.compare_beam_sizes }}
+          COMPARE_THREAD_COUNTS: ${{ inputs.compare_thread_counts }}
+          PHASE_TIMING: ${{ inputs.phase_timing }}
+          COMPARE_VAD_PRELOAD: ${{ inputs.compare_vad_preload }}
+          COMPARE_ISOLATED_VAD: ${{ inputs.compare_isolated_vad }}
+          ISOLATED_VAD_HOUR: ${{ inputs.isolated_vad_hour }}
+          EXPECTED_ARCH: ${{ inputs.architecture }}
+        run: |
+          mode=--real-whisper
+          single_thread=0
+          tracer_args=()
+          if [[ "$CPU_SINGLE_THREAD" == true ]]; then single_thread=1; fi
+          if [[ "$PID_DIAGNOSTIC" == true ]]; then mode=--pid-diagnostic; fi
+          affinity_args=()
+          if [[ "$RESTRICT_CPU_AFFINITY" == true ]]; then
+            if [[ "$PID_DIAGNOSTIC" != true ]]; then
+              echo "CPU affinity restriction is diagnostic-only" >&2
+              exit 1
+            fi
+            cpu_list=$(python3 -c 'import os; cpus = sorted(os.sched_getaffinity(0)); assert len(cpus) >= 2; print(",".join(map(str, cpus[:2])))')
+            echo "Diagnostic CPU affinity: $cpu_list"
+            affinity_args=(taskset -c "$cpu_list")
+          fi
+          if [[ "$COMPARE_COMPUTE_TYPES" == true ]]; then
+            if [[ "$PID_DIAGNOSTIC" != true || "$CPU_SINGLE_THREAD" != true || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "Compute comparison requires short single-thread diagnostics without affinity" >&2
+              exit 1
+            fi
+            "$RUNNER_TEMP/media-venv/bin/python" -c 'import ctranslate2 as c; print("CTranslate2", c.__version__, sorted(c.get_supported_compute_types("cpu"))); assert {"int8", "float32"} <= c.get_supported_compute_types("cpu")'
+            mode=--compute-diagnostic
+          fi
+          if [[ "$COMPARE_BATCH_SIZES" == true ]]; then
+            if [[ "$PID_DIAGNOSTIC" != true || "$CPU_SINGLE_THREAD" != true || "$RESTRICT_CPU_AFFINITY" == true || "$COMPARE_COMPUTE_TYPES" == true ]]; then
+              echo "Batch comparison requires short single-thread diagnostics without affinity or compute comparison" >&2
+              exit 1
+            fi
+            mode=--batch-diagnostic
+          fi
+          if [[ "$COMPARE_BEAM_SIZES" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$CPU_SINGLE_THREAD" != true || "$PID_DIAGNOSTIC" == true || "$RESTRICT_CPU_AFFINITY" == true || "$COMPARE_COMPUTE_TYPES" == true || "$COMPARE_BATCH_SIZES" == true || "$PHASE_TIMING" == true ]]; then
+              echo "Beam comparison requires ARM64 single-thread operation without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--beam-diagnostic
+          fi
+          if [[ "$PHASE_TIMING" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$CPU_SINGLE_THREAD" != true || "$PID_DIAGNOSTIC" == true || "$RESTRICT_CPU_AFFINITY" == true || "$COMPARE_COMPUTE_TYPES" == true || "$COMPARE_BATCH_SIZES" == true ]]; then
+              echo "Phase timing requires ARM64 single-thread operation without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--timing-diagnostic
+          fi
+          if [[ "$COMPARE_THREAD_COUNTS" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$CPU_SINGLE_THREAD" != true || "$PID_DIAGNOSTIC" == true || "$RESTRICT_CPU_AFFINITY" == true || "$COMPARE_COMPUTE_TYPES" == true || "$COMPARE_BATCH_SIZES" == true || "$COMPARE_BEAM_SIZES" == true || "$PHASE_TIMING" == true ]]; then
+              echo "Thread comparison requires ARM64 without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--thread-diagnostic
+          fi
+          if [[ "$COMPARE_VAD_PRELOAD" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$single_thread" != 0 || "$mode" != --real-whisper || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "VAD preload comparison requires ARM64 two-thread mode without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--vad-preload-diagnostic
+          fi
+          if [[ "$COMPARE_ISOLATED_VAD" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$single_thread" != 0 || "$mode" != --real-whisper || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "VAD isolation comparison requires ARM64 two-thread mode without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--vad-isolation-diagnostic
+          fi
+          isolated_vad=0
+          if [[ "$ISOLATED_VAD_HOUR" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$single_thread" != 0 || "$mode" != --real-whisper || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "Isolated VAD hour requires ARM64 two-thread mode without other diagnostics" >&2
+              exit 1
+            fi
+            isolated_vad=1
+          fi
+          if [[ "$EXPECTED_ARCH" == arm64 && "$mode" == --pid-diagnostic && "$single_thread" == 0 ]]; then
+            if ! strace -k -o /dev/null true >/dev/null 2>&1; then
+              sudo apt-get install -y build-essential libdw-dev dpkg-dev
+              # Use the runner's signed Ubuntu archive and its authenticated source indexes.
+              sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+              sudo apt-get update
+              mkdir "$RUNNER_TEMP/strace-source"
+              (
+                cd "$RUNNER_TEMP/strace-source"
+                version=$(dpkg-query -W -f='${Version}' strace)
+                apt-get source "strace=$version"
+                cd strace-*/
+                ./configure --with-libdw --enable-mpers=no
+                make -j2
+                install -m 0755 src/strace "$RUNNER_TEMP/strace-stack"
+              )
+              "$RUNNER_TEMP/strace-stack" -k -o /dev/null true
+              tracer_args=(--setenv=ADAPTIVE_DIAGNOSTIC_STRACE="$RUNNER_TEMP/strace-stack")
+            fi
+          fi
+          inference_args=()
+          if [[ "$mode" != --real-whisper || "$ISOLATED_VAD_HOUR" == true || "$CPU_SINGLE_THREAD" == false ]]; then
+            inference_args=(--setenv=ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" --setenv=ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD="$isolated_vad")
+          fi
+          sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
+            --working-directory="$GITHUB_WORKSPACE" \
+            --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
+            --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
+            --setenv=HF_HUB_OFFLINE=1 \
+            "${tracer_args[@]}" \
+            "${inference_args[@]}" \
+            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" "$mode"

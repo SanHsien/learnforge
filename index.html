@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#173e35">
+  <title>LearnForge · 學習工坊</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/mammoth.browser.min.js"></script>
+  <script src="vendor/ocr/tesseract.min.js"></script>
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <header class="mast"><div class="brand">LearnForge <span>· 學習工坊</span></div><div class="tag">本機儲存 · 每人每科獨立</div></header>
+  <section class="account-bar" aria-label="帳戶狀態">
+  <p id="accountStatus" role="status">正在開啟工作區…</p>
+  <a id="accountCloud" href="?mode=cloud" hidden>帳戶工作區</a>
+  <a id="accountLogin" href="/auth/login" hidden>登入帳戶</a>
+  <button id="accountLogout" type="button" class="button secondary" hidden>登出</button>
+  <a href="/">本機離線工作區</a>
+</section>
+<main hidden inert>
+    <section class="hero"><p class="eyebrow">PERSONAL LEARNING STUDIO</p><h1>每個人的學習，<br><em>都有自己的進度。</em></h1><p>教材、練習與複習分開管理。先選家人，再選科目，開始今天的學習。</p></section>
+    <section class="panel choices" aria-label="學習空間">
+      <div class="field"><label for="learner">學習者</label><select id="learner"><option value="">請選擇學習者</option></select></div>
+      <form id="addLearner" class="inline"><label for="learnerName">新增家人</label><div><input id="learnerName" maxlength="70" placeholder="例如：小宇" required><button type="submit" class="button secondary">新增</button></div></form>
+      <div class="field"><label for="subject">科目</label><select id="subject" disabled><option value="">請先選擇學習者</option></select></div>
+      <form id="addSubject" class="inline"><label for="subjectName">新增科目</label><div><input id="subjectName" maxlength="70" placeholder="例如：數學" required disabled><button type="submit" class="button secondary" disabled>新增</button></div></form>
+    </section>
+    <section class="panel" aria-labelledby="householdEncryptionTitle" data-cloud-only>
+      <h3 id="householdEncryptionTitle">家庭雲端資料加密</h3>
+      <p class="muted">家庭擁有者可啟用伺服器端學習資料加密。啟用後不可由此介面停用，既有學習資料將遷移；本機資料與舊備份不受此設定保護。</p>
+      <button id="householdEncryptionLoad" type="button" class="button secondary">讀取家庭加密狀態</button>
+      <label for="householdEncryptionSelect">家庭</label><select id="householdEncryptionSelect" disabled></select>
+      <p id="householdEncryptionPolicy" aria-live="polite"></p>
+      <label><input id="householdEncryptionConsent" type="checkbox" disabled> 我已核對家庭識別碼，並同意啟用加密。</label>
+      <button id="householdEncryptionEnable" type="button" class="button" disabled>啟用家庭加密</button>
+      <p id="householdEncryptionStatus" role="status" aria-live="polite"></p>
+    </section>
+    <section class="panel" aria-labelledby="bootstrapTitle" data-cloud-only>
+      <h3 id="bootstrapTitle">從雲端還原至新裝置</h3>
+      <p class="muted">登入後選擇授權科目，核對完整快照，再建立本機學習空間。</p>
+      <button id="bootstrapLoad" type="button" class="button secondary">讀取授權科目</button>
+      <label for="bootstrapScope">來源家庭／學習者／科目</label><select id="bootstrapScope" disabled></select>
+      <label for="bootstrapName">本機學習者名稱</label><input id="bootstrapName" maxlength="70" disabled>
+      <button id="bootstrapPreview" type="button" class="button secondary" disabled>預覽快照</button>
+      <label for="bootstrapRemote">完整還原資料</label><textarea id="bootstrapRemote" rows="6" readonly></textarea>
+      <label><input id="bootstrapConsent" type="checkbox" disabled> 我已核對來源、名稱與完整資料，同意建立本機學習空間。</label>
+      <button id="bootstrapApply" type="button" class="button" disabled>還原至本機</button>
+      <button id="bootstrapDiscard" type="button" class="button secondary">清除預覽</button>
+      <p id="bootstrapStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <section id="workspace" hidden>
+      <div class="context"><div><p class="eyebrow">目前學習空間</p><h2 id="contextTitle"></h2></div><span class="pill">資料隔離中</span></div>
+      <div class="stats"><div><span>作答次數</span><strong id="total">0</strong></div><div><span>歷史最高學習證據</span><strong id="mastery">待驗證</strong></div><div><span>待複習</span><strong id="due">0</strong></div></div>
+      <section class="panel" aria-labelledby="dashboardTitle">
+        <h3 id="dashboardTitle">題庫學習進度</h3>
+        <p class="muted">目前科目各題最新作答，未作答題目另外計算；自由練習仍列入歷史紀錄。</p>
+        <div class="stats" aria-live="polite">
+          <div><span>獨立回憶</span><strong id="dashboard-recall">0</strong></div>
+          <div><span>變形應用</span><strong id="dashboard-transfer">0</strong></div>
+          <div><span>提示後答對</span><strong id="dashboard-hinted">0</strong></div>
+          <div><span>需補強</span><strong id="dashboard-incorrect">0</strong></div>
+          <div><span>尚未作答</span><strong id="dashboard-unseen">0</strong></div>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="cloudTitle" data-cloud-only>
+        <h3 id="cloudTitle">科目雲端同步</h3>
+        <p class="muted">手動同步目前科目。僅可選取與本機學習者及科目識別碼相符的授權家庭。</p>
+        <button id="cloudLoad" class="button secondary" type="button">讀取授權家庭</button>
+        <label for="cloudHousehold">目的家庭</label><select id="cloudHousehold" disabled></select>
+        <button id="cloudPreviewButton" class="button secondary" type="button" disabled>讀取快照並預覽</button>
+        <label for="cloudRemote">雲端目前資料</label><textarea id="cloudRemote" rows="4" readonly></textarea>
+        <label for="cloudPreview">完整送出資料</label><textarea id="cloudPreview" rows="6" readonly></textarea>
+        <label><input id="cloudConsent" type="checkbox" disabled> 我已核對目的家庭與完整資料，同意本次送出</label>
+        <button id="cloudSubmit" class="button" type="button" disabled>同步至雲端</button>
+        <label><input id="cloudRestoreConsent" type="checkbox" disabled> 我已核對來源家庭與雲端、本機資料，同意以雲端快照更新目前科目；既有歷史不得刪除或改寫。</label>
+        <button id="cloudRestore" class="button secondary" type="button" disabled>還原至本機科目</button>
+        <button id="cloudDiscard" class="button secondary" type="button">清除預覽</button>
+        <p id="cloudStatus" role="status" aria-live="polite"></p>
+      </section>
+      <div class="grid">
+        <section class="panel"><div class="section-heading"><div><p class="eyebrow">01 / MATERIAL</p><h3>專屬教材</h3></div></div><p class="muted">可貼上文字或匯入 TXT、Markdown、CSV、SRT、VTT、PDF、DOCX；圖片可本機 OCR 並人工校對。影音可暫時播放；語音自動轉錄請先在自己的電腦執行 tools/transcribe_local.py，再匯入輸出的 SRT。文字須確認後才儲存。</p><label for="materialFile">選擇教材檔案</label><input id="materialFile" type="file" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.pdf,.docx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.mp4,.webm"><div id="imagePanel" hidden><p class="muted">圖片僅供本機預覽及 OCR，不保存原圖。辨識結果可能有誤，請先校對。</p><img id="imagePreview" alt="待辨識的教材圖片" style="max-width:100%;max-height:360px;object-fit:contain"><button type="button" class="button secondary" id="runOcr">本機 OCR 辨識繁體中文</button></div><div id="mediaPanel" hidden><p class="muted">影音僅供本次播放，切換科目即移除；瀏覽器尚無自動語音辨識。可人工輸入，或使用本機轉錄工具產生 SRT 後重新選取檔案匯入。</p><video id="mediaPreview" controls preload="metadata" playsinline style="max-width:100%;max-height:300px"></video></div><p class="muted" id="materialOrigin"></p><form id="materialForm"><label for="material">教材內容／逐字稿</label><textarea id="material" rows="9" placeholder="貼上這位家人在此科目的教材、課綱、逐字稿或學習目標"></textarea><button class="button" type="submit">儲存教材</button></form><label for="materialVersions">教材版本歷程</label><select id="materialVersions" aria-label="選擇舊版教材"></select><button type="button" class="button secondary" id="viewMaterialVersion">檢視所選版本</button></section>
+        <section class="panel">
+          <h3>知識點與題庫</h3>
+          <form id="conceptForm"><label for="conceptName">新增知識點</label><input id="conceptName" maxlength="70" required><button class="button secondary" type="submit">新增知識點</button></form>
+          <form id="questionForm"><label for="conceptChoice">所屬知識點</label><select id="conceptChoice" required></select><label for="bankQuestion">題目</label><textarea id="bankQuestion" maxlength="10000" required rows="2"></textarea><label for="bankKind">類型</label><select id="bankKind"><option value="recall">獨立回憶</option><option value="transfer">變形應用</option></select><button class="button secondary" type="submit">加入題庫</button></form>
+          <h4>自適應學習診斷</h4><p class="muted">依題庫最新作答推薦下一題；僅反映已記錄的證據。</p><ul id="diagnosis" class="history"></ul><h4>知識點掌握證據</h4><ul id="conceptEvidence" class="history"></ul>
+          <h4>題庫（點選練習）</h4><ul id="questionBank" class="history"></ul>
+        </section>
+        <section class="panel"><p class="eyebrow">02 / PRACTICE</p><h3>練習與學習證據</h3><form id="attemptForm"><input id="selectedQuestionId" type="hidden"><button id="clearQuestion" type="button" class="button secondary">清空／自由練習</button><label for="question">題目或學習觀念</label><textarea id="question" rows="2" required placeholder="這次練習的題目"></textarea><label for="answer">作答內容</label><textarea id="answer" rows="3" required placeholder="紀錄實際答案或作答過程"></textarea><div class="formrow"><div><label for="kind">題目類型</label><select id="kind"><option value="recall">獨立回憶</option><option value="transfer">變形應用</option></select></div><div><label for="hints">使用提示次數</label><input id="hints" type="number" min="0" max="99" value="0" required></div></div><div class="actions"><button type="submit" name="result" value="correct" class="button">記錄：答對</button><button type="submit" name="result" value="incorrect" class="button secondary">記錄：需補強</button></div></form></section>
+        <section class="panel"><h3>教材語意搜尋</h3><p class="muted">使用選配的本機模型搜尋目前科目已儲存的教材；不傳送至外部服務。</p><form id="semanticForm"><label for="semanticQuery">搜尋觀念或問題</label><input id="semanticQuery" maxlength="500" required><button id="semanticSubmit" type="submit" class="button secondary">搜尋教材</button></form><p id="semanticStatus" role="status" aria-live="polite"></p><ul id="semanticResults" class="history"></ul></section>
+        <section class="panel"><p class="eyebrow">03 / AI TUTOR</p><h3>將學習接續到 AI</h3><p class="muted">產生只含目前家人與科目的教學指令，可自行貼入 ChatGPT、Gemini 或 Claude，或透過已啟用的本機 API 逐次送出。</p><label for="tutorProvider">AI 目的地</label><select id="tutorProvider"><option value="">請選擇平台</option><option>ChatGPT</option><option>Gemini</option><option>Claude</option></select><label><input id="tutorMaterial" type="checkbox"> 包含已儲存教材</label><label><input id="tutorAttempts" type="checkbox"> 包含最近作答與本機診斷摘要</label><label for="tutorQuestion">本次提問（選填）</label><textarea id="tutorQuestion" rows="2" maxlength="4000"></textarea><label><input id="tutorHistoryConsent" type="checkbox" disabled> 包含本次對話的先前問答</label><button id="clearTutorHistory" type="button" class="button secondary" disabled> 清除對話</button><button id="previewPrompt" type="button" class="button secondary">預覽教學指令</button><label for="tutorPreview">將複製或送出的完整內容</label><textarea id="tutorPreview" rows="6" readonly></textarea><label><input id="tutorConsent" type="checkbox" disabled> 我已檢查完整內容並同意本次使用所選平台</label><button id="copyPrompt" class="button" disabled>複製專屬家教指令</button><button id="sendTutor" type="button" class="button secondary" disabled>透過本機 API 送出本次提問</button><button id="cancelTutor" type="button" class="button secondary" disabled>取消等待</button><p id="tutorStatus" role="status"></p><div id="tutorHistory" aria-live="polite"></div><pre id="tutorAnswer" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div class="subnote">API 送出後資料已離開本機，取消等待無法撤回；請勿提供個資、非公開學校資料或機密教材。</div></section>
+        <section class="panel"><h3>待複習與錯題本</h3><p>點選題目即可重新練習。使用提示或答錯會重新從一天後開始複習。</p><h4>今日待複習</h4><ul id="reviewQueue" class="history"></ul><h4>待補強題目</h4><ul id="mistakeQueue" class="history"></ul></section>
+        <section class="panel"><p class="eyebrow">04 / HISTORY</p><h3>本課學習紀錄</h3><ol id="history" class="history"><li class="muted">尚無作答紀錄。</li></ol><div class="actions"><button id="export" type="button" class="button secondary">匯出此人的此科資料</button></div></section>
+      </div>
+    </section>
+    <section class="panel importbox"><div><p class="eyebrow">BACKUP / RESTORE</p><h3>匯入獨立學習空間</h3><p class="muted">匯入 JSON 會建立新的家人與科目副本，不會寫入或覆蓋任何現有人的紀錄。</p></div><label class="button secondary upload" for="importFile">選擇備份 JSON<input id="importFile" type="file" accept=".json,application/json" hidden></label></section>
+    <section class="panel importbox"><div><h3>完整備份與還原</h3><p class="muted">完整備份包含所有學習者與科目。建議使用加密備份；請妥善保管密碼，遺失無法還原。原始資料上限 32 MB，還原會建立獨立副本。</p></div><div class="actions"><button id="exportEncrypted" type="button" class="button">匯出加密備份</button><button id="exportFull" type="button" class="button secondary">匯出未加密備份</button><label class="button secondary upload" for="importFullFile">還原完整備份<input id="importFullFile" type="file" accept=".json,application/json" hidden></label></div><dialog id="backupDialog"><form id="backupPasswordForm" method="dialog"><h3 id="backupDialogTitle">備份密碼</h3><label for="backupPassword">密碼</label><input id="backupPassword" type="password" autocomplete="off" maxlength="1024" required><div id="backupConfirmField"><label for="backupConfirm">再次輸入密碼</label><input id="backupConfirm" type="password" autocomplete="off" maxlength="1024"></div><p id="backupPasswordError" role="alert"></p><div class="actions"><button class="button" type="submit">繼續</button><button id="backupCancel" class="button secondary" type="button">取消</button></div></form></dialog></section>
+    <p id="message" role="status" aria-live="polite"></p>
+  </main>
+  <footer>LearnForge · 本機原型 v0.1 · 資料預設保存在此瀏覽器；僅在確認後才送出雲端同步，請定期匯出備份。</footer>
+</body>
+</html>
