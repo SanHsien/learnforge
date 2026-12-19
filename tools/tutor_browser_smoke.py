@@ -1,4 +1,7 @@
 """Chrome tutor integration smoke; all provider replies are synthetic."""
+import io
+import json
+import os
 import sys
 from threading import Thread
 from unittest.mock import patch
@@ -84,13 +87,48 @@ def run():
         origin = f"http://127.0.0.1:{server.server_port}"
         calls = []
         external = []
-        def answer(provider, prompt):
+        # Exercise the real provider serializers and parsers. Stop at the HTTP transport.
+        env = {"LEARNFORGE_TUTOR_ENABLED": "1"}
+        for prefix in ("OPENAI", "ANTHROPIC", "GEMINI"):
+            env[prefix + "_API_KEY"] = "synthetic-" + prefix
+            env[prefix + "_MODEL"] = "fixture-model"
+
+        def answer(request, timeout):
+            assert request.get_method() == "POST" and timeout > 0
+            body = json.loads(request.data)
+            assert b"synthetic-" not in request.data
+            if request.full_url == "https://generativelanguage.googleapis.com/v1beta/models/fixture-model:generateContent":
+                provider = "google"
+                assert request.get_header("X-goog-api-key") == "synthetic-GEMINI"
+                prompt = body["contents"][0]["parts"][0]["text"]
+                assert body == {"contents": [{"parts": [{"text": prompt}]}],
+                                "generationConfig": {"maxOutputTokens": 1024}}
+            else:
+                prompt = body["messages"][0]["content"]
+                expected = {"model": "fixture-model", "messages": [{"role": "user", "content": prompt}]}
+                if request.full_url == "https://api.openai.com/v1/chat/completions":
+                    provider = "openai"
+                    assert request.get_header("Authorization") == "Bearer synthetic-OPENAI"
+                    assert body == expected | {"max_completion_tokens": 1024}
+                else:
+                    provider = "anthropic"
+                    assert request.full_url == "https://api.anthropic.com/v1/messages"
+                    assert request.get_header("X-api-key") == "synthetic-ANTHROPIC"
+                    assert body == expected | {"max_tokens": 1024}
             calls.append((provider, prompt))
+            text = "<b>synthetic answer</b>"
             if "每分鐘走 3 公尺" in prompt and "下一題呢" not in prompt:
-                return "想想速度乘時間。"
-            return "<b>synthetic answer</b>"
+                text = "想想速度乘時間。"
+            response = {
+                "google": {"candidates": [{"content": {"parts": [{"text": text}]}}]},
+                "openai": {"choices": [{"message": {"content": text}}]},
+                "anthropic": {"content": [{"type": "text", "text": text}]},
+            }
+            return io.BytesIO(json.dumps(response[provider]).encode())
+
         try:
-            with patch("tutor_provider.configured_providers", return_value=["openai", "anthropic", "google"]), patch("tutor_provider.request_tutor", side_effect=answer):
+            with patch.dict(os.environ, env), patch("tutor_provider.build_opener") as transport:
+                transport.return_value.open.side_effect = answer
                 browser = playwright.chromium.launch(channel=None if "--chromium" in sys.argv else "chrome", headless=True)
                 try:
                     context = browser.new_context()
@@ -210,7 +248,7 @@ def run():
                     select_learner(page, "Synthetic B")
                     check_tutor_cases(page, preview, calls)
                     assert not external, external
-                    print("PASS: three synthetic providers, exact consent payload, plaintext response, multi-turn consent, history clear, diagnostic opt-in/out and exact payload, scope isolation, stale response rejection, zero external browser requests")
+                    print("PASS: three provider wire formats with synthetic transport, exact consent payload, plaintext response, multi-turn consent, history clear, diagnostic opt-in/out and exact payload, scope isolation, stale response rejection, zero external browser requests")
                 finally:
                     browser.close()
         finally:

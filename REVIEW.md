@@ -6,11 +6,15 @@
 
 ## 2026-12-19｜P4 復原與維運
 
+清理演練從 journal 告警延伸至修復設定後由 systemd 計時器觸發實際 PostgreSQL 清理。以專用維護角色核對過期資料與有效資料，外部送達仍待正式環境驗收。
+
 2026-12-19 `ce3cadb` 修正重新加入檢查，從 sys/leader 讀取角色，從本機 status 讀取 Raft 索引。舊主節點沿用原磁碟，必須以本機 Raft 套用索引證明已同步 v3，才能終止接管中的主節點。驗收要求再度選主、解密前三代密文並提交 v4。範圍限單機 Docker 內部網路。
 
 `27b03b7` 補上 Vault 儲存復原。移除來源後，在新節點還原 Raft 快照，兩代 Transit 密文均可解密（[CI 50456391338](https://github.com/SanHsien/learnforge/actions/runs/50456391338)）。[部署授權](docs/P4-DEPLOYMENT-RUNBOOK.md)與[清理告警](docs/P4-EPOCH-MAINTENANCE-RUNBOOK.md)收錄操作與失敗處理。`57f2773` 以第一與第三份解封，還原後擴至三個投票節點，強制終止主節點，新主節點解密 v1/v2 並完成 v3 加解密（[CI 50461443414](https://github.com/SanHsien/learnforge/actions/runs/50461443414)）。正式部署授權、金鑰保管與外部告警送達待實機驗收。
 
 ## 2026-12-19｜P3 評量工具
+
+Chrome 已覆蓋 OpenAI、Anthropic、Google 三種請求格式、憑證標頭與回覆解析。測試在送出 HTTP 前攔截，沒有使用真實金鑰。
 
 2026-12-19 `5afdd2d` 修復以 N/A 代替評分者、同意證據等必填文字仍能通過的問題，並依規準限制日期格式。CI 加入逐欄負向測試。格式檢查無法證明評分者身分或回覆真實性。
 

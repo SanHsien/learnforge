@@ -34,3 +34,7 @@ journalctl -u learnforge-epoch-cleanup.service -u learnforge-epoch-cleanup-failu
 
 3. 還原環境檔。實際事故先查連線、CA、登入權限與逾時，再執行 `systemctl reset-failed learnforge-epoch-cleanup.service`，手動重跑成功後啟動計時器。記錄結果與下次觸發時間。
 4. 需要撤回時執行 `systemctl disable --now learnforge-epoch-cleanup.timer`，另確認執行中的服務已結束，還原上一版單元及設定後執行 `systemctl daemon-reload`。停用排程無法復原已刪資料，誤刪須先隔離並依備份程序復原。
+
+## CI 復原演練
+
+僅在一次性 Linux runner 執行 `bash server/test-epoch-systemd.sh`。須先建立 learnforge_ci 測試資料庫及維護角色。腳本用空資料庫名稱觸發告警，再以臨時資料庫、Unix socket 與專用維護登入復原。只縮短測試計時器的排程，讓 systemd 自行啟動原服務。驗收要求過期紀錄刪除、有效紀錄保留且服務成功。此測試不涵蓋正式排程時間或外部值班通道。

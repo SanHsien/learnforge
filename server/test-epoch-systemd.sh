@@ -14,6 +14,10 @@ if getent passwd learnforge-maintenance >/dev/null || getent group learnforge-ma
     echo 'Refusing to replace existing maintenance deployment' >&2
     exit 1
 fi
+db="lf_timer_$(openssl rand -hex 8)"
+db_created=false
+role_created=false
+query() { sudo -u postgres psql -X -qAt -v ON_ERROR_STOP=1 -d "$db" -c "$1"; }
 cleanup() {
     sudo systemctl stop "$timer" "$unit" "$alert" || true
     sudo systemctl reset-failed "$unit" "$alert" || true
@@ -21,6 +25,8 @@ cleanup() {
     sudo systemctl daemon-reload
     sudo rm -rf /opt/learnforge /etc/learnforge
     sudo userdel learnforge-maintenance
+    if $db_created; then sudo -u postgres dropdb "$db"; fi
+    if $role_created; then sudo -u postgres dropuser learnforge-maintenance; fi
 }
 sudo useradd --system --user-group --shell /usr/sbin/nologin learnforge-maintenance
 trap cleanup EXIT
@@ -40,9 +46,35 @@ fi
 [[ $(systemctl show "$unit" -p Result --value) == exit-code ]]
 for ((attempt=0; attempt<20; attempt++)); do
     if sudo journalctl --after-cursor="$cursor" -t learnforge-epoch-cleanup-alert -p err --no-pager -o cat | grep -Fx 'LearnForge epoch cleanup failed'; then
+        # Recover with a peer-authenticated login and an isolated copy of the CI schema.
+        sudo -u postgres createdb -T learnforge_ci "$db"
+        db_created=true
+        query 'CREATE ROLE "learnforge-maintenance" LOGIN IN ROLE learnforge_epoch_maintenance;'
+        role_created=true
+        query "GRANT CONNECT ON DATABASE $db TO \"learnforge-maintenance\";"
+        query "INSERT INTO learnforge.households(id) VALUES
+            ('10000000-0000-4000-8000-000000000001'), ('10000000-0000-4000-8000-000000000002');
+            INSERT INTO learnforge.sync_epochs(household_id,expires_at) VALUES
+            ('10000000-0000-4000-8000-000000000001',now()-interval '1 day'),
+            ('10000000-0000-4000-8000-000000000002',now()+interval '1 day');"
+        printf 'PGHOST=/var/run/postgresql\nPGDATABASE=%s\nPGUSER=learnforge-maintenance\n' "$db" |
+            sudo tee /etc/learnforge/epoch-maintenance.env >/dev/null
+        # Shorten only the disposable timer's schedule, retaining the installed service.
+        sudo sed -i 's/^OnCalendar=.*/OnActiveSec=2s/;s/^RandomizedDelaySec=.*/AccuracySec=1s/;s/^Persistent=true/Persistent=false/' "/run/systemd/system/$timer"
+        sudo systemctl daemon-reload
+        sudo systemctl reset-failed "$unit"
         sudo systemctl start "$timer"
         systemctl is-active --quiet "$timer"
-        echo 'Systemd failure event and timer activation passed'
+        for ((tick=0; tick<30; tick++)); do
+            if [[ $(query "SELECT count(*) FROM learnforge.sync_epochs WHERE household_id='10000000-0000-4000-8000-000000000001'") == 0 ]]; then
+                break
+            fi
+            sleep 1
+        done
+        [[ $(query "SELECT count(*) FROM learnforge.sync_epochs WHERE household_id='10000000-0000-4000-8000-000000000001'") == 0 ]]
+        [[ $(query "SELECT count(*) FROM learnforge.sync_epochs WHERE household_id='10000000-0000-4000-8000-000000000002'") == 1 ]]
+        [[ $(systemctl show "$unit" -p Result --value) == success ]]
+        echo 'Systemd recovered after alert: timer removed expired epoch and retained active epoch'
         exit 0
     fi
     sleep 1

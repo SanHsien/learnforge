@@ -31,7 +31,7 @@
 
 ## 產品資料界線回歸
 
-2026-12-19 在 Chrome 執行 `python tools/tutor_browser_smoke.py`，T1–T5 通過。CI 加上 `--chromium` 使用 Playwright 安裝的 Chromium。所有回覆均為本機模擬，攔截並拒絕外部瀏覽器請求。
+2026-12-19 在 Chrome 執行 `python tools/tutor_browser_smoke.py`，T1–T5 通過。CI 加上 `--chromium` 使用 Playwright 安裝的 Chromium。三家供應商均使用實際的請求組裝、回覆解析及合成憑證。測試在 HTTP 傳輸層攔截，核對目的地、驗證標頭與完整 JSON，回傳合成回覆。瀏覽器對外請求一律拒絕。
 
 - T1 與 T5 同一對話。預設排除前輪，勾選後才包含前題及提示。
 - T2 與 T3 從題庫實際作答，逐案核對提示後答對與退步摘要，排除原始作答文字。
