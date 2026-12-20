@@ -51,6 +51,22 @@ def reconstruct(rows):
     return audio, reference
 
 
+def save_fixture(output, audio, reference):
+    """Create both outputs exclusively, rolling back only files created here."""
+    output.mkdir(parents=True, exist_ok=True)
+    created = []
+    try:
+        for name, data in [('fixed.wav', audio), ('reference.txt', reference)]:
+            path = output / name
+            with path.open('xb') as stream:
+                created.append(path)
+                stream.write(data)
+    except BaseException:
+        for path in created:
+            path.unlink(missing_ok=True)
+        raise
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('output', type=Path)
@@ -65,9 +81,7 @@ def main():
     rows = next(ParquetFile(shard).iter_batches(batch_size=20,
                                              columns=['audio', 'transcription'])).to_pylist()
     audio, reference = reconstruct(rows)
-    args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / 'fixed.wav').write_bytes(audio)
-    (args.output / 'reference.txt').write_bytes(reference)
+    save_fixture(args.output, audio, reference)
     print('Pinned fixture SHA-256 checks passed')
 
 

@@ -16,7 +16,7 @@ class QualityMatrixTests(unittest.TestCase):
     def test_equation_boundaries(self):
         expected = ('4+5=9', '7-3=4')
         self.assertTrue(equations_correct('4 + 5 = 9. 7 - 3 = 4.', expected))
-        for wrong in ('4+5=90', '14+5=9', '4+5=9.5', '4+5=9+1'):
+        for wrong in ('0.4+5=9', '4+5=90', '14+5=9', '4+5=9.5', '4+5=9+1'):
             with self.subTest(wrong=wrong):
                 self.assertFalse(equations_correct(wrong + '. 7-3=4.', expected))
 

@@ -31,6 +31,30 @@ class FixedQualityTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 quality.parse_srt(invalid, 1)
 
+    def test_fixture_roundtrip(self):
+        from prepare_fixed_whisper_corpus import save_fixture
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory) / 'fixture'
+            save_fixture(folder, b'audio', b'reference')
+            self.assertEqual((folder / 'fixed.wav').read_bytes(), b'audio')
+            self.assertEqual((folder / 'reference.txt').read_bytes(), b'reference')
+
+    def test_empty_mid_cue(self):
+        with self.assertRaises(ValueError):
+            quality.parse_srt('1\n00:00:00,000 --> 00:00:00,400\n   \n\n2\n00:00:00,400 --> 00:00:01,000\nabc', 1)
+
+    def test_fixture_never_overwrites_existing_files(self):
+        from prepare_fixed_whisper_corpus import save_fixture
+        for name in ('fixed.wav', 'reference.txt'):
+            with tempfile.TemporaryDirectory() as directory:
+                folder = Path(directory)
+                existing = folder / name
+                existing.write_bytes(b'keep')
+                with self.assertRaises(FileExistsError):
+                    save_fixture(folder, b'audio', b'reference')
+                self.assertEqual(list(folder.iterdir()), [existing])
+                self.assertEqual(existing.read_bytes(), b'keep')
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / 'sample.wav'

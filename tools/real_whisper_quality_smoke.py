@@ -27,7 +27,7 @@ def normalize(text, *, preserve_boundaries=False):
 
 def equations_correct(text, equations):
     normalized = normalize(text, preserve_boundaries=True)
-    matches = re.findall(r'(?<![\d+\-=])\d+[+\-]\d+=\d+(?![\d+\-=]|\.\d)', normalized)
+    matches = re.findall(r'(?<!\d\.)(?<![\d+\-=])\d+[+\-]\d+=\d+(?![\d+\-=]|\.\d)', normalized)
     return matches == list(equations)
 
 
