@@ -130,3 +130,20 @@ test('a scope selected under another session cannot fetch a snapshot', async () 
   assert.deepEqual(await client.snapshot(), {status: 'access_lost'});
   await assert.rejects(client.prepare(await payload()), /Snapshot required/);
 });
+
+test('only the next revision acknowledges a pending write; retries keep the operation', async () => {
+  const replies = [2, 4, 3];
+  const writes = [];
+  const client = createCloudSync(scope, async (path, options) => {
+    if (path === '/auth/csrf') return response(200, {csrfToken:'a'.repeat(43)});
+    if (!options.method) return response(200, {epoch, revision:2, payload:await payload()});
+    writes.push(options.body);
+    return response(200, {status:'ok', revision:replies.shift()});
+  });
+  await client.snapshot();
+  await client.prepare(await payload());
+  await assert.rejects(client.submit(), /Invalid synchronization/);
+  await assert.rejects(client.submit(), /Invalid synchronization/);
+  assert.deepEqual(await client.submit(), {status:'ok', revision:3});
+  assert.equal(new Set(writes).size, 1);
+});

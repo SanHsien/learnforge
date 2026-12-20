@@ -210,3 +210,20 @@ test('OCR releases canvas after asynchronous encoding on success and failure', a
     }
   }
 });
+
+test('OCR rejects malformed text and releases its worker', async t => {
+  const globals = {createImageBitmap: async () => ({width:1, height:1, close() {}}),
+    document: {createElement: () => ({getContext: () => ({fillRect() {}, drawImage() {}}),
+      toBlob: cb => cb(new Blob(['image']))})},
+    Tesseract: {createWorker: async () => ({
+      recognize: async () => ({data:{text:{}}}), terminate: async () => { terminated++; }
+    })}};
+  let terminated = 0;
+  for (const [key, value] of Object.entries(globals)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
+    globalThis[key] = value;
+  }
+  await assert.rejects(recognizeImage(new Blob(['image'])), /OCR/);
+  assert.equal(terminated, 1);
+});

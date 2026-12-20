@@ -312,6 +312,11 @@ APPLIED_SETS = [
 
 
 def evaluate(samples, cases, embed, show_details=True):
+    if not samples or not cases:
+        raise ValueError("Evaluation requires material and test cases")
+    if any(type(i) is not int or not 0 <= i < len(samples)
+           for _, indices in cases for i in indices):
+        raise ValueError("Invalid expected material index")
     material = '\n\n'.join(samples)
     passed = 0
     for index, (query, expected_indices) in enumerate(cases):

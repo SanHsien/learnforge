@@ -3,6 +3,13 @@ from semantic_search import expand_query, passages, search
 
 
 class SemanticSearchTest(unittest.TestCase):
+    def test_invalid_evaluation_fails_before_inference(self):
+        from evaluate_semantic_search import evaluate
+        for cases in ([], [('q', (-1,))], [('q', (1,))], [('q', (False,))]):
+            with self.subTest(cases=cases), self.assertRaises(ValueError):
+                evaluate(['text'], cases, lambda _: self.fail("unexpected inference"))
+
+
     def test_overlap_only_when_new_content_remains(self):
         self.assertEqual(passages("a" * 280), ["a" * 280])
         self.assertEqual(passages("a" * 280 + "b"), ["a" * 280, "a" * 40 + "b"])

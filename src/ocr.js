@@ -66,7 +66,7 @@ export async function recognizeImage(file, signal) {
     signal?.throwIfAborted();
     const result = await Promise.race([worker.recognize(processed), aborted]);
     signal?.throwIfAborted();
-    const content = String(result.data?.text || '').trim();
+    const content = typeof result?.data?.text === 'string' ? result.data.text.trim() : '';
     if (!content) throw new Error('OCR 未辨識到文字，原教材未變更；請改用人工輸入');
     if (content.length > MAX_MATERIAL_CHARS) throw new Error('OCR 內容超過十萬字元上限');
     return content;

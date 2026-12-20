@@ -95,7 +95,7 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
           return { status: 'access_lost' };
         }
         const outcome = result.body;
-        if (result.status === 200 && outcome.status === 'ok' && revision(outcome.revision)) {
+        if (result.status === 200 && outcome.status === 'ok' && revision(outcome.revision) && outcome.revision === base.revision + 1) {
           clear();
           return { status: 'ok', revision: outcome.revision };
         }

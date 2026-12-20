@@ -54,3 +54,49 @@ BEGIN
     END IF;
 END
 $$;
+
+-- Check effective grants after every migration, including inherited privileges.
+DO $$
+DECLARE
+    relation record;
+    role_name text;
+BEGIN
+    FOR relation IN
+        SELECT oid, relname, relrowsecurity FROM pg_class
+        WHERE relnamespace = 'learnforge'::regnamespace AND relkind IN ('r','p')
+    LOOP
+        FOREACH role_name IN ARRAY ARRAY['learnforge_app','learnforge_identity_backend','learnforge_epoch_maintenance']
+        LOOP
+            IF has_table_privilege(role_name, relation.oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+               OR has_any_column_privilege(role_name, relation.oid, 'INSERT,UPDATE,REFERENCES') THEN
+                RAISE EXCEPTION 'Unexpected direct write grant: % on %', role_name, relation.relname;
+            END IF;
+            IF has_any_column_privilege(role_name, relation.oid, 'SELECT')
+               AND NOT (role_name = 'learnforge_app' AND relation.relrowsecurity
+                        AND relation.relname IN ('learners','subjects','learning_scopes')) THEN
+                RAISE EXCEPTION 'Unexpected direct read grant: % on %', role_name, relation.relname;
+            END IF;
+        END LOOP;
+    END LOOP;
+END
+$$;
+
+DO $$
+DECLARE routine regprocedure;
+BEGIN
+    FOR routine IN SELECT oid::regprocedure FROM pg_proc
+        WHERE pronamespace='learnforge'::regnamespace AND prosecdef
+    LOOP
+        IF has_function_privilege('learnforge_identity_backend', routine, 'EXECUTE')
+           AND routine NOT IN ('learnforge.rotate_session(text,text,bytea,bytea)'::regprocedure,
+                               'learnforge.revoke_session(bytea)'::regprocedure,
+                               'learnforge.deployment_cluster_id()'::regprocedure) THEN
+            RAISE EXCEPTION 'Unexpected identity backend permission: %', routine;
+        END IF;
+        IF has_function_privilege('learnforge_epoch_maintenance', routine, 'EXECUTE')
+           AND routine <> 'learnforge.purge_expired_sync_epochs(integer)'::regprocedure THEN
+            RAISE EXCEPTION 'Unexpected epoch maintenance permission: %', routine;
+        END IF;
+    END LOOP;
+END
+$$;
