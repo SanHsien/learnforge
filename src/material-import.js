@@ -64,12 +64,15 @@ export function parseSubtitle(text, extension) {
   if (extension === 'vtt' && !/^WEBVTT(?:[ \t].*)?(?:\n|$)/.test(raw)) throw new Error('WebVTT 缺少 WEBVTT 標頭');
   const blocks = (extension === 'vtt' ? raw.replace(/^WEBVTT[^\n]*\n/, '').trim() : raw).split(/\n\s*\n/);
   const output = [];
-  const timing = /^(?:\d{2}:)?\d{2}:\d{2}[,.]\d{3}\s+-->\s+(?:\d{2}:)?\d{2}:\d{2}[,.]\d{3}(?:\s+.*)?$/;
+  const timing = /^((?:\d{2,}:)?[0-5]\d:[0-5]\d[,.]\d{3})\s+-->\s+((?:\d{2,}:)?[0-5]\d:[0-5]\d[,.]\d{3})(?:\s+.*)?$/;
+  const seconds = stamp => stamp.replace(',', '.').split(':').reduce((total, part) => total * 60 + Number(part), 0);
   for (const block of blocks) {
     const lines = block.split('\n').map(line => line.trim()).filter(Boolean);
     if (!lines.length || (extension === 'vtt' && /^(NOTE|STYLE|REGION)(?:\s|$)/.test(lines[0]))) continue;
     let index = lines.findIndex(line => timing.test(line));
     if (index < 0 || index > 1 || !lines.slice(index + 1).length) throw new Error('逐字稿時間碼或字幕內容無效');
+    const [, start, end] = timing.exec(lines[index]);
+    if (!Number.isFinite(seconds(end)) || seconds(end) <= seconds(start)) throw new Error('逐字稿時間碼順序無效');
     const words = lines.slice(index + 1).map(subtitlePlainText).filter(Boolean);
     if (!words.length) throw new Error('逐字稿字幕內容不可為空');
     output.push(words.join(' '));

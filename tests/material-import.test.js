@@ -143,3 +143,10 @@ test('DOCX bounded ZIP rejects excessive or dishonest expansion and malformed fi
   await assert.rejects(() => openBoundedDocx(dishonest), /安全限制/);
   await assert.rejects(() => openBoundedDocx(new ArrayBuffer(10)), /安全限制/);
 });
+
+test('rejects invalid minute, second and non-increasing subtitle ranges', async () => {
+  for (const cue of ['00:60:00,000 --> 01:01:00,000', '00:00:60,000 --> 00:02:00,000',
+    '00:00:02,000 --> 00:00:01,999', '00:00:01,000 --> 00:00:01,000']) {
+    await assert.rejects(parseMaterialFile(textFile('lesson.srt', cue + '\ntext')), /時間碼/);
+  }
+});

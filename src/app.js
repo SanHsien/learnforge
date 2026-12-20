@@ -1,3 +1,4 @@
+import { SCOPE_BACKUP_MAX_BYTES, serializeScopeBackup } from './backup-validation.js';
 import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, conceptEvidence, diagnoseConcepts, dashboardEvidence } from './core.js';
 import { bindStorageAccount, listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
@@ -730,7 +731,7 @@ $('sendTutor').addEventListener('click', async () => {
 
 $('export').addEventListener('click', () => safe(async () => {
   const backup = await exportScope(learnerId, subjectId);
-  download(`learning-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(backup, null, 2));
+  download(`learning-${new Date().toISOString().slice(0,10)}.json`, serializeScopeBackup(backup));
   notify('已匯出目前科目資料，請妥善保存備份。');
 }));
 
@@ -825,7 +826,7 @@ $('importFile').addEventListener('change', event => safe(async () => {
   const file = event.target.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 4 * 1024 * 1024) throw new Error('備份檔案上限為 4 MB');
+    if (file.size > SCOPE_BACKUP_MAX_BYTES) throw new Error('備份檔案上限為 4 MB');
     const backup = JSON.parse(await file.text());
     const { learner, subject } = await importIsolated(backup);
     subjectId = subject.id;

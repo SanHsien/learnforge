@@ -6,7 +6,7 @@ export async function readRestoreCheckpoint({ url, databaseId, token, minimumGen
     if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.hash || endpoint.search) {
         throw new Error('Invalid checkpoint authority URL');
     }
-    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(databaseId) || typeof token !== 'string' || !token || /[\r\n]/.test(token)) {
+    if (typeof databaseId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(databaseId) || typeof token !== 'string' || !token || /[\r\n]/.test(token)) {
         throw new Error('Invalid checkpoint authority configuration');
     }
     if (!Number.isSafeInteger(minimumGeneration) || minimumGeneration < 1) {
@@ -23,7 +23,7 @@ export async function readRestoreCheckpoint({ url, databaseId, token, minimumGen
     });
     if (!response.ok) throw new Error('Checkpoint authority unavailable');
     const result = await response.json();
-    if (result?.databaseId !== databaseId || result.nonce !== nonce || !/^[0-9a-f]{64}$/.test(result.fingerprint ?? '') || !Number.isSafeInteger(result.generation) || result.generation < minimumGeneration) {
+    if (result?.databaseId !== databaseId || result.nonce !== nonce || typeof result.fingerprint !== 'string' || !/^[0-9a-f]{64}$/.test(result.fingerprint ?? '') || !Number.isSafeInteger(result.generation) || result.generation < minimumGeneration) {
         throw new Error('Invalid checkpoint authority response');
     }
     return { fingerprint: result.fingerprint, generation: result.generation };

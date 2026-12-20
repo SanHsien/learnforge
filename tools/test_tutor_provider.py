@@ -41,6 +41,13 @@ class TutorProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(TutorError, "request failed"):
             request_tutor("openai", "question", env=self.env, opener=opener)
 
+    def test_interrupted_response_is_a_controlled_provider_error(self):
+        from http.client import IncompleteRead
+        opener = Mock()
+        opener.open.side_effect = IncompleteRead(b"private partial response")
+        with self.assertRaisesRegex(TutorError, "^Tutor provider request failed[.]$"):
+            request_tutor("openai", "question", env=self.env, opener=opener)
+
     def test_errors_do_not_disclose_credentials(self):
         opener = Mock()
         opener.open.side_effect = OSError("synthetic-key private question")

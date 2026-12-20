@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSyncScope, contentHash, prepareFullBackup } from '../src/backup-validation.js';
+import { serializeScopeBackup, validateSyncScope, contentHash, prepareFullBackup } from '../src/backup-validation.js';
 
 const learnerId = '00000000-0000-4000-8000-000000000001';
 const subjectId = '00000000-0000-4000-8000-000000000002';
@@ -69,4 +69,13 @@ test('reject future material history and missing snapshots', async () => {
     await assert.rejects(prepareFullBackup({schema:'adaptive-learning-os/full-v1',
       learners:[{name:'Test', subjects:[{subject:p.subject, materialVersions:p.versions, attempts:[]}]}]}));
   }
+});
+
+test('scope export respects the import byte limit for multi-byte text', async () => {
+  const p = await fixture();
+  const backup = {schema:'adaptive-learning-os/v1', learner:{name:'Test'}, subject:p.subject,
+    materialVersions:p.versions, attempts:p.attempts};
+  assert.deepEqual(JSON.parse(serializeScopeBackup(backup)), backup);
+  backup.attempts = Array.from({length:150}, () => ({...p.attempts[0], answer:'字'.repeat(10000)}));
+  assert.throws(() => serializeScopeBackup(backup), /4 MB/);
 });

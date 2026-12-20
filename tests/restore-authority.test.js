@@ -17,7 +17,7 @@ test('reads current checkpoint bound to database and request nonce', async () =>
 });
 
 test('rejects stale nonce, wrong database, malformed fingerprint and generation', async () => {
-    for (const overrides of [{ nonce: 'old' }, { databaseId: 'other' }, { fingerprint: 'bad' }, { generation: 0 }, { generation: 2 }]) {
+    for (const overrides of [{ nonce: 'old' }, { databaseId: 'other' }, { fingerprint: 'bad' }, { fingerprint: [fingerprint] }, { generation: 0 }, { generation: 2 }]) {
         await assert.rejects(readRestoreCheckpoint({ ...config, fetcher: async (_, options) => response(options, overrides) }), /Invalid checkpoint authority response/);
     }
 });
@@ -31,4 +31,14 @@ test('requires a trusted generation floor before network access', async () => {
     for (const minimumGeneration of [undefined, 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
         await assert.rejects(readRestoreCheckpoint({ ...config, minimumGeneration, fetcher: async () => assert.fail() }), /generation floor/);
     }
+});
+
+test('requires an explicit database identifier before contacting authority', async () => {
+    let called = false;
+    for (const databaseId of [undefined, null, ['test-db']]) {
+        await assert.rejects(readRestoreCheckpoint({...config, databaseId, fetcher: async () => {
+            called = true;
+        }}), /Invalid checkpoint authority configuration/);
+    }
+    assert.equal(called, false);
 });

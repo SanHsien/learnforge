@@ -1,5 +1,6 @@
 """Opt-in tutor API transport with fixed provider destinations."""
 import json
+from http.client import HTTPException
 import os
 import re
 from urllib.error import URLError
@@ -72,5 +73,5 @@ def request_tutor(provider, prompt, *, env=None, opener=None):
         if not isinstance(answer, str) or not answer.strip() or len(answer) > MAX_PROMPT:
             raise ValueError("invalid answer")
         return answer
-    except (OSError, URLError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+    except (HTTPException, OSError, URLError, ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise TutorError("Tutor provider request failed.") from None

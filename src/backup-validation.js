@@ -1,5 +1,16 @@
 import { newId, scopedKey, validateBackup, validateAttempt, normalizeName, validateCatalog } from './core.js';
 
+export const SCOPE_BACKUP_MAX_BYTES = 4 * 1024 * 1024;
+
+export function serializeScopeBackup(backup) {
+  validateBackup(backup);
+  const json = JSON.stringify(backup);
+  if (new TextEncoder().encode(json).length > SCOPE_BACKUP_MAX_BYTES) {
+    throw new Error('單科備份超過 4 MB，請改用完整備份');
+  }
+  return json;
+}
+
 export const FULL_BACKUP_MAX_BYTES = 32 * 1024 * 1024;
 export const FULL_BACKUP_SCHEMA = 'adaptive-learning-os/full-v1';
 
