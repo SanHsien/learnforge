@@ -1,5 +1,15 @@
 # LearnForge repository review
 
+## 2026-12-20｜資料一致性審查
+
+修復提交 `3d6cfcb`。以合成資料重現前兩項，第三項由交易範圍審查發現。
+
+- 跨時區作答原先按時間字串排序，可能把較早的答案當成最新答案。清單、單科和完整備份、同步匯出均改按實際時間排序，保留原時間字串。
+- 教材歷程若含比目前更高的版本，下次儲存可能撞到已存在的版本。匯入及同步拒絕超前版本，也拒絕有內容卻宣告零版的明列歷程。舊式未附歷程的備份仍可遷移。
+- 單科匯出原先分次讀取，可能混用不同時點的教材與作答。現在與同步共用單一 IndexedDB 唯讀交易。
+
+本機 Node 測試 136 項通過。Python 工具測試 156 項中 129 項通過、27 項跳過。正式部署及獨立安全審查範圍仍見 [ROADMAP](ROADMAP.md)。
+
 ## 2026-12-19｜CodeQL 維護
 
 `06c109a` 將 init 與 analyze 固定至 v4.39.7 的完整 commit SHA。[Dependency freshness](https://github.com/SanHsien/learnforge/actions/runs/50460775128) 與 [CodeQL](https://github.com/SanHsien/learnforge/actions/runs/50460775165) 通過。
