@@ -1,7 +1,7 @@
 # LearnForge 路線圖
 
 > 本 repo 後續工作的單一真相源。做完一項，就在同一個 commit 刪掉那一列；新工作只加在這裡。已完成的歷史在 [驗收清冊](docs/ACCEPTANCE.md)、[REVIEW](REVIEW.md) 與 git log，不在路線圖。
-> 2026-12-20 更新，基準 `efc7257`。歷史壓縮前的提交編號僅供追溯，最新驗收以 GitHub Actions 為準。
+> 2026-12-21 更新，基準 `057cd9c`。歷史壓縮前的提交編號僅供追溯，最新驗收以 GitHub Actions 為準。
 
 ## 現況
 
