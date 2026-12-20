@@ -145,10 +145,14 @@ export async function listMaterialVersions(learnerId, subjectId) {
   return entries.sort((a,b) => a.version - b.version);
 }
 
+function byAttemptTime(a, b) {
+  return Date.parse(a.createdAt) - Date.parse(b.createdAt);
+}
+
 export async function listAttempts(learnerId, subjectId) {
   const subject = await getSubject(subjectId);
   ensureOwner(subject, learnerId);
-  return (await all('attempts', 'scope', scopedKey(learnerId, subjectId))).sort((a,b) => a.createdAt.localeCompare(b.createdAt));
+  return (await all('attempts', 'scope', scopedKey(learnerId, subjectId))).sort(byAttemptTime);
 }
 
 async function updateCatalog(learnerId, subjectId, update) {
@@ -199,12 +203,7 @@ export async function addAttempt(learnerId, subjectId, values) {
 }
 
 export async function exportScope(learnerId, subjectId) {
-  const learner = await getLearner(learnerId);
-  const subject = await getSubject(subjectId);
-  if (!learner) throw new Error('學習者不存在');
-  ensureOwner(subject, learnerId);
-  const attempts = await listAttempts(learnerId, subjectId);
-  const versions = await listMaterialVersions(learnerId, subjectId);
+  const {learner, subject, attempts, versions} = await readScopeSnapshot(learnerId, subjectId);
   return scopeBackup(learner, subject, attempts, versions);
 }
 
@@ -260,7 +259,7 @@ export async function exportFullBackup() {
         if (subject.materialVersion && !versions.some(entry => entry.version === subject.materialVersion)) {
           versions.push(versionRecord(subject, subject.materialVersion, subject.material || '', subject.materialSource || null, subject.materialUpdatedAt || subject.createdAt, null));
         }
-        const scoped = scopeBackup(learner, subject, attempts.filter(entry => entry.subjectId === subject.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)), versions);
+        const scoped = scopeBackup(learner, subject, attempts.filter(entry => entry.subjectId === subject.id).sort(byAttemptTime), versions);
         return {subject: scoped.subject, materialVersions: scoped.materialVersions, attempts: scoped.attempts};
       })
     }))
@@ -277,17 +276,23 @@ export async function importFullBackup(backup) {
 
 // Read one coherent local subject snapshot and preserve stable identifiers for synchronization.
 export async function exportSyncScope(learnerId, subjectId) {
+  const {subject, versions, attempts} = await readScopeSnapshot(learnerId, subjectId);
+  return validateSyncScope({subject, versions, attempts}, learnerId, subjectId);
+}
+
+async function readScopeSnapshot(learnerId, subjectId) {
   const db = await openDb();
-  let subject, versions, attempts;
+  let learner, subject, versions, attempts;
   try {
     const tx = db.transaction(['learners', 'subjects', 'materials', 'attempts'], 'readonly');
     const scope = scopedKey(learnerId, subjectId);
-    const [learner, current, history, records] = await Promise.all([
+    const [owner, current, history, records] = await Promise.all([
       requestResult(tx.objectStore('learners').get(learnerId)),
       requestResult(tx.objectStore('subjects').get(subjectId)),
       requestResult(tx.objectStore('materials').index('scope').getAll(scope)),
       requestResult(tx.objectStore('attempts').index('scope').getAll(scope))
     ]);
+    learner = owner;
     if (!learner) throw new Error('學習者不存在');
     ensureOwner(current, learnerId);
     subject = current;
@@ -300,11 +305,12 @@ export async function exportSyncScope(learnerId, subjectId) {
     versions.push(versionRecord(subject, subject.materialVersion, subject.material || '', subject.materialSource || null,
       subject.materialUpdatedAt || subject.createdAt, null));
   }
-  return validateSyncScope({
+  return {
+    learner,
     subject,
     versions: versions.sort((a, b) => a.version - b.version),
-    attempts: attempts.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  }, learnerId, subjectId);
+    attempts: attempts.sort(byAttemptTime)
+  };
 }
 
 // Apply an explicitly reviewed snapshot only if local data still matches the review.

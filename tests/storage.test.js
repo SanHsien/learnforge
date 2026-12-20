@@ -346,3 +346,17 @@ test('device bootstrap preserves stable IDs, rejects foreign household and rolls
   await bootstrapSyncScope(household, owner, 'Cloud learner', second, other);
   assert.deepEqual(await exportSyncScope(owner, second), other);
 });
+
+test('跨時區作答依實際時間列出、備份與同步', async () => {
+  const times = ['2026-01-01T08:00:00+08:00','2026-01-01T01:00:00Z'];
+  const {learner, subject} = await importIsolated({
+    schema:'adaptive-learning-os/v1', learner:{name:'時區'}, subject:{name:'測試',material:''},
+    attempts: times.map(createdAt => ({question:'題',answer:'答',kind:'recall',hints:0,result:'correct',createdAt}))
+  });
+  const ids = [learner.id, subject.id];
+  const group = (await exportFullBackup()).learners.find(l => l.name.startsWith('時區'));
+  for (const rows of [await listAttempts(...ids), (await exportScope(...ids)).attempts,
+    group.subjects[0].attempts, (await exportSyncScope(...ids)).attempts]) {
+    assert.deepEqual(rows.map(a => a.createdAt), times);
+  }
+});

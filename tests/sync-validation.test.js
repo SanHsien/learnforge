@@ -58,3 +58,15 @@ test('imported backup history is already canonical for synchronization', async (
   assert.deepEqual(scope.versions[0].source, {name: 'lesson.txt', type: 'text/plain'});
   assert.equal(scope.versions[0].createdAt, '2026-01-01T08:00:00+08:00');
 });
+test('reject future material history and missing snapshots', async () => {
+  for (const version of [1, 0]) {
+    const p = await fixture();
+    p.subject.materialVersion = version;
+    p.attempts = [];
+    if (version) p.versions.push({...p.versions[0], version: 2});
+    else p.versions = [];
+    await assert.rejects(validateSyncScope(p, learnerId, subjectId));
+    await assert.rejects(prepareFullBackup({schema:'adaptive-learning-os/full-v1',
+      learners:[{name:'Test', subjects:[{subject:p.subject, materialVersions:p.versions, attempts:[]}]}]}));
+  }
+});
