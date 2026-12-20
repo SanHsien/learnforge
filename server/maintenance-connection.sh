@@ -19,5 +19,9 @@ configure_maintenance_connection() {
         fi
         export PGSSLMODE=verify-full PGSSLMINPROTOCOLVERSION=TLSv1.2 PGGSSENCMODE=disable
     fi
+    if [[ ! "${PGCONNECT_TIMEOUT:-10}" =~ ^[1-9][0-9]*$ ]]; then
+        echo 'PGCONNECT_TIMEOUT must be a positive integer' >&2
+        return 2
+    fi
     export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-10}"
 }

@@ -4,7 +4,7 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/maintenance-connection.sh"
 tmp="$(mktemp -d)"
 trap 'rm -f -- "$tmp/ca.pem"; rmdir -- "$tmp"' EXIT
 touch "$tmp/ca.pem"
-unset PGHOST PGHOSTADDR PGSERVICE PGDATABASE PGSSLMODE PGSSLROOTCERT PGGSSENCMODE
+unset PGCONNECT_TIMEOUT PGHOST PGHOSTADDR PGSERVICE PGDATABASE PGSSLMODE PGSSLROOTCERT PGGSSENCMODE
 export PGDATABASE=synthetic
 reject() {
     if (configure_maintenance_connection) 2>/dev/null; then
@@ -13,6 +13,10 @@ reject() {
     fi
 }
 reject
+for value in 0 -1 bad; do
+    PGHOST="$tmp" PGCONNECT_TIMEOUT="$value" reject
+done
+PGHOST="$tmp" PGCONNECT_TIMEOUT=30 configure_maintenance_connection
 PGHOST="$tmp" configure_maintenance_connection
 export PGHOST=127.0.0.1
 reject

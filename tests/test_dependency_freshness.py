@@ -13,6 +13,20 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_dependency_freshness as checker
 
 
+def test_yaml_and_quoted_uses_and_line_local_comments():
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / ".github" / "workflows"
+        folder.mkdir(parents=True)
+        for suffix, quote in [("yaml", "'"), ("yml", '"')]:
+            (folder / ("ci." + suffix)).write_text(
+                f"- uses: {quote}actions/checkout@{'a'*40}{quote} # v7.0.1\n", encoding="utf-8")
+        rows = checker.load_workflow_actions(Path(tmp))
+        assert len(rows) == 1 and rows[0]["minimum"] == "7.0.1"
+        assert set(rows[0]["source"].split(", ")) == {"ci.yml", "ci.yaml"}
+    row, = checker.parse_workflow_actions("uses: actions/checkout@v7\n# freshness-hold: unrelated", "ci.yml")
+    assert not row["hold"]
+
+
 def test_comparison_uses_the_precision_the_declaration_states() -> None:
     # `>=7` says nothing about the minor, so 7.4.0 must not be a monthly alarm.
     assert not checker.is_newer_version("7.4.0", "7")

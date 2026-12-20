@@ -12,6 +12,10 @@ BEGIN
     IF p_generation IS NULL OR p_generation < 1 OR p_generation > 9007199254740991 THEN
         RETURN false;
     END IF;
+    -- Lock an unchanged floor against concurrent advances without rewriting it.
+    PERFORM 1 FROM generation_floor.floors
+    WHERE database_id = p_id AND generation = p_generation FOR SHARE;
+    IF FOUND THEN RETURN true; END IF;
     UPDATE generation_floor.floors SET generation = p_generation
     WHERE database_id = p_id AND generation <= p_generation;
     RETURN FOUND;

@@ -27,8 +27,9 @@ _RELEASE_RE = re.compile(r"^[0-9]+(?:\.[0-9]+)*")
 # reached the report at all -- a check that is blind to a declaration is worse than one
 # that reports it stale.
 _USES_RE = re.compile(
-    r"^\s*(?:-\s*)?uses:\s*([\w.\-]+/[\w.\-]+(?:/[\w.\-]+)*)@([0-9a-fA-F]{40}|\S+)"
-    r"(?:\s*#\s*(.*))?\s*$",
+    r"^[ \t]*(?:-[ \t]*)?uses:[ \t]*(?P<quote>['\"]?)"
+    r"(?P<action>[\w.-]+/[\w.-]+(?:/[\w.-]+)*)@(?P<ref>[^\s'\"]+)(?P=quote)"
+    r"(?:[ \t]+#[ \t]*(?P<comment>.*))?[ \t]*\r?$",
     re.MULTILINE,
 )
 HOLD_MARKER = "freshness-hold:"
@@ -101,7 +102,7 @@ def parse_workflow_actions(text: str, source: str) -> list[dict[str, str]]:
     """Every `uses: owner/repo@<ref> # vX.Y.Z` declaration in a workflow file."""
     packages: list[dict[str, str]] = []
     for match in _USES_RE.finditer(text):
-        action, ref, comment = match.group(1), match.group(2), (match.group(3) or "").strip()
+        action, ref, comment = match["action"], match["ref"], (match["comment"] or "").strip()
         hold = comment[len(HOLD_MARKER) :].strip() if comment.startswith(HOLD_MARKER) else ""
         # A pinned SHA carries its declared version in the trailing comment
         # (`# v7.0.1`); an unpinned floating tag (`@v6`) carries it in the ref
@@ -151,7 +152,7 @@ def load_direct_dependencies(root: Path = REPO_ROOT) -> list[dict[str, str]]:
 
 
 def load_workflow_actions(root: Path = REPO_ROOT) -> list[dict[str, str]]:
-    """Every pinned Action across `.github/workflows/*.yml`, deduplicated.
+    """Every pinned Action in .yaml files and across `.github/workflows/*.yml`, deduplicated.
 
     The same action pinned to the same declared version in two files is one
     row with both sources listed; pinned to two *different* declared versions
@@ -161,7 +162,7 @@ def load_workflow_actions(root: Path = REPO_ROOT) -> list[dict[str, str]]:
     if not workflows_dir.is_dir():
         raise DependencyCheckError("missing .github/workflows directory")
     merged: dict[tuple[str, str], dict[str, str]] = {}
-    for path in sorted(workflows_dir.glob("*.yml")):
+    for path in sorted([*workflows_dir.glob("*.yml"), *workflows_dir.glob("*.yaml")]):
         text = path.read_text(encoding="utf-8")
         for package in parse_workflow_actions(text, path.name):
             key = (package["name"].lower(), package["minimum"] or package["requirement"])

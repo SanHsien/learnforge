@@ -8,6 +8,7 @@ on:
       - package-lock.json
       - tests/test_dependency_freshness.py
       - .github/workflows/*.yml
+      - .github/workflows/*.yaml
       - tools/check_dependency_freshness.py
       - .github/dependabot.yml
       - .github/dependency-deferrals.json

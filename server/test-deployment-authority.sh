@@ -37,6 +37,18 @@ floor_cluster_id=$(sudo -u postgres psql -p "$floor_port" -X -qAt -v ON_ERROR_ST
 sudo -u postgres psql -p "$floor_port" -X -q -v ON_ERROR_STOP=1 -d learnforge_floor_ci <<SQL
 CREATE ROLE learnforge_ci_floor LOGIN PASSWORD '$floor_password' IN ROLE learnforge_generation_floor_client;
 INSERT INTO generation_floor.floors VALUES ('synthetic_admission',1);
+DO \$\$
+DECLARE original_tid tid;
+BEGIN
+    SELECT ctid INTO original_tid FROM generation_floor.floors WHERE database_id='synthetic_admission';
+    IF generation_floor.accept('synthetic_admission',1) IS NOT TRUE THEN
+        RAISE EXCEPTION 'Current generation rejected';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM generation_floor.floors WHERE database_id='synthetic_admission' AND ctid=original_tid) THEN
+        RAISE EXCEPTION 'Unchanged generation was rewritten';
+    END IF;
+END;
+\$\$;
 SQL
 export ADMISSION_FLOOR_URL="postgresql://learnforge_ci_floor:$floor_password@127.0.0.1:$floor_port/learnforge_floor_ci"
 export ADMISSION_READER_URL="postgresql://learnforge_ci_deployment_reader:$reader_password@127.0.0.1:$authority_port/$PGDATABASE"
