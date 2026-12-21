@@ -74,4 +74,8 @@ test('Socratic prompts narrow the question, explain repeated errors and check re
   assert.match(prompt, /每次只問一題/);
   assert.match(prompt, /縮小問題.*簡短解釋再換題/);
   assert.match(prompt, /追問理由或反例/);
+  assert.match(prompt, /接續學習者最新一步.*最多一個作答要求/);
+  assert.match(prompt, /問完就停.*充分條件/);
+  assert.match(prompt, /證明須點明關鍵假設/);
+  assert.match(prompt, /代回原式.*驗算.*提示階段不透露答案/);
 });
