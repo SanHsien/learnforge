@@ -1,6 +1,10 @@
 # LearnForge 審查與驗收證據
 
-截至 2026-12-21，最近一次程式修復的驗證基準為 `b6d4f76`。[CI](https://github.com/SanHsien/learnforge/actions/runs/50744716096)（含 Windows 回收、Linux cgroup v2）、[CodeQL](https://github.com/SanHsien/learnforge/actions/runs/50744716156) 與 [Dependency freshness](https://github.com/SanHsien/learnforge/actions/runs/50744715273) 均通過。
+## 2026-12-21｜P5 Windows 桌面測試版
+
+- `c68959a` 加入 WebView2 與內嵌 Python。隔離目錄實際下載並校驗 E5、Whisper。E5 以內嵌環境重跑 134/134，Whisper 靜音 VAD 輸出 0 段，只驗證載入及推論。家教加入縮小問題、連錯後解釋及反例追問，未變更自評與複習排程。
+- `a6d4120` 的 [Windows CI](https://github.com/SanHsien/learnforge/actions/runs/50795306478)、[CodeQL](https://github.com/SanHsien/learnforge/actions/runs/50795306609) 和 [依賴檢查](https://github.com/SanHsien/learnforge/actions/runs/50795307067) 通過。交付安裝版、免安裝版、四頁手冊、一頁指南與 SHA-256 清單。
+- `bd5158a` 加強驗收。本機在獨立 WebView2 設定檔新增合成學習者，安裝、同版重裝、解除安裝後由免安裝版讀回。另以 Chrome 驗證加密匯出、錯誤密碼拒絕及還原。尚未驗證跨版本升級或實體換機。
 
 ## 驗收範圍
 

@@ -1,8 +1,19 @@
 # LearnForge · 學習工坊
 
-在同一台電腦上，為每位學習者分科整理教材、練習題目、追蹤錯題與安排複習。桌面版支援 Windows 10／11 x64，預設停用外部 AI API。
+在同一台電腦上，為每位學習者分科整理教材、練習題目、追蹤錯題與安排複習。桌面測試版以 Windows 10／11 x64 為目標，預設停用外部 AI API。
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
+
+## 安裝 Windows 桌面測試版
+
+從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
+
+- **一般安裝**　執行 `LearnForge-Setup.exe`，從桌面捷徑啟動。
+- **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
+- **第一次使用**　選取家人與空白科目，點「載入範例教材」。上方選單可開啟快速入門與使用手冊，亦可讀取[圖文版原稿](windows/guide.html)。
+- **選用模型**　「模型管理」可下載 E5 搜尋與 Whisper 轉錄，每個約 500 MB。確認後從 Hugging Face 下載並核對 SHA-256，重啟後啟用。移除模型前先儲存工作。
+
+兩版共用 `%LOCALAPPDATA%\LearnForge`，解除安裝會保留資料。原瀏覽器與桌面版使用不同設定檔，請先匯出加密備份、停止舊服務，再用桌面版還原。換機也請使用備份。
 
 ## 從原始碼啟動（Windows）
 
@@ -47,7 +58,7 @@ OCR 與轉錄結果都需人工校對。影音轉錄只有部分平台及品質�
 
 ## 開發與驗收
 
-安裝 Node.js 後執行 `npm ci`、`npm test`。瀏覽器測試另需 Playwright、Pillow 和 Chrome，執行 `python tools/browser_smoke.py`。測試只用合成資料。
+桌面封裝與版本管理見 [Windows 建置說明](windows/README.md)。安裝 Node.js 後執行 `npm ci`、`npm test`。瀏覽器測試另需 Playwright、Pillow 和 Chrome，執行 `python tools/browser_smoke.py`。測試只用合成資料。
 
 [路線圖](ROADMAP.md) · [審查證據](REVIEW.md) · [安全界線](SECURITY.md) · [架構](docs/ARCHITECTURE.md) · [更新紀錄](CHANGELOG.md) · [開發規則](AGENTS.md)
 

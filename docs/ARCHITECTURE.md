@@ -7,11 +7,13 @@
 本機轉錄逾時後若無法確認程序終止，服務會拒絕後續轉錄；請檢查殘留程序及暫存資料，再重新啟動服務。
 
 
-Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制仍未驗收。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護仍待驗收。
+歷史實作（停止桌面維護）：Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制仍未驗收。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護仍待驗收。
 
 本機 Whisper 轉錄限制為每次最多 60 分鐘實際解碼音訊（16 kHz mono PCM 樣本累計）、SRT 最多 100000 字元及 400000 bytes；超限停止處理，網頁回傳 HTTP 413 並提示分段轉錄。
 
 ## 系統總覽
+
+Windows 桌面版由 WinForms 啟動內嵌 Python，收到本機服務就緒訊號後才導向 127.0.0.1:4173。WebView2 使用獨立的使用者資料目錄。視窗關閉時釋放標準輸入管線，伺服器據此退出。下載的模型須通過固定雜湊校驗才會啟用。詳見 [Windows 建置說明](../windows/README.md)。
 
 本機優先網站：解析、OCR 與 IndexedDB 儲存主要在瀏覽器內完成，本機 loopback Python 服務提供選用轉錄、語意搜尋及 AI 家教 API，無遙測。AI 家教預設停用；明示目的地、完整提示詞及逐次同意後，服務才將預覽文字送往固定 HTTPS 供應商。多輪對話只在前端記憶體保留最近四組問答，預設不納入下一次請求；使用者須主動勾選並再次同意。切換學習範圍、平台或教材／作答資料選項時清除對話，不寫入 IndexedDB 或備份。勾選作答摘要時，依目前題庫匹配歷史作答並只附已作答觀念的分類數量；提示後答對不視為獨立精熟，未作答觀念不納入統計。API 憑證留在本機服務程序環境。使用者亦可自行複製提示詞或匯出 JSON。
 
@@ -88,7 +90,7 @@ tests/ocr.test.js             影像大小上限、取消時終止 Worker
 tools/browser_smoke.py        真實 Chrome + Playwright，合成圖片與掃描 PDF 驗收 OCR（本機手動跑）
 ```
 
-CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`workflow_dispatch`）時跑 `npm ci`、`npm test`（`node --test`）與所有 `src/*.js`、`tests/*.js` 的 `node --check`。CI 另執行 Linux delegated cgroup v2 與 Python 轉錄測試；瀏覽器煙霧測試結果另行記錄。LearnForge 保留既有 IndexedDB、備份 schema 與轉錄狀態目錄識別碼，避免品牌改名造成資料不相容。
+CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`workflow_dispatch`）時跑 `npm ci`、`npm test`（`node --test`）與所有 `src/*.js`、`tests/*.js` 的 `node --check`。Windows runner 執行桌面、瀏覽器、Python 媒體與封裝測試。Linux 保留伺服器、資料庫及 Vault 驗證。LearnForge 保留既有 IndexedDB、備份 schema 與轉錄狀態目錄識別碼，避免品牌改名造成資料不相容。
 
 ## 第三方元件
 

@@ -10,7 +10,7 @@ REPO = 'SanHsien/learnforge'
 
 
 def gh(*args):
-    return subprocess.check_output(['gh', *args, '--repo', REPO], text=True, encoding='utf8').strip()
+    return subprocess.check_output(['gh', *args, '--repo', REPO], text=True, encoding='utf8', timeout=600 if 'download' in args else 60).strip()
 
 
 def main():
