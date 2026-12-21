@@ -1,7 +1,7 @@
 # LearnForge 路線圖
 
 > 本 repo 後續工作的單一真相源。做完一項，就在同一個 commit 刪掉那一列；新工作只加在這裡。已完成的歷史在 [驗收清冊](docs/ACCEPTANCE.md)、[REVIEW](REVIEW.md) 與 git log，不在路線圖。
-> 2026-12-21 更新，基準 `2b23a13`。歷史壓縮前的提交編號僅供追溯，最新驗收以 GitHub Actions 為準。
+> 2026-12-21 更新，基準 `1a59287`。歷史壓縮前的提交編號僅供追溯，最新驗收以 GitHub Actions 為準。
 
 ## 現況
 
@@ -11,7 +11,7 @@
 - P2 `b27e149`：CI 48803470334 與 CodeQL 48803470348 成功。怎麼查：`gh run list --repo SanHsien/learnforge --limit 5`。
 - 已知限制仍成立：macOS 4 GiB 整組硬記憶體限制、通用後代逃逸、永久 OS 終止拒絕、實際斷電、Safari／Windows WebKit 原生媒體、長期 OCR 記憶體成長；寫在 [驗收清冊](docs/ACCEPTANCE.md)「排除項目及已知限制」與 [SECURITY](SECURITY.md)，**不等同通過**。
 - 名稱：2026-12-06 查核已有同名教育軟體與近似商標線索，官方個案結果沒取得（USPTO TSDR 回 401／403／404，TIPO 無個案頁），詳見 [REVIEW](REVIEW.md)「LearnForge 名稱查核」。目前只是原型代稱。
-- repo 於 2026-11-22 建立，晚於艦隊的一次性歷史壓縮，所以不壓縮；`multi-commit` 已用 `fleet-waiver` 豁免（理由寫在 `.github/dependabot.yml`）。
+- [審查追蹤](REVIEW.md)已補上 Windows 程序及私有目錄回收的 CI 測試。語意搜尋摘要在推論前核對 18 組名稱與題數。
 
 - P2 已實作知識點、題庫、逐題複習、錯題本及可解釋掌握證據。Chrome 合成資料驗收涵蓋新增、答對、答錯及跨科隔離；完整備份 `fb49732` 已加入，CI 48806884218、CodeQL 48806884303 成功，Node 44/44 與 Chrome 合成資料匯出、還原、拒絕竄改測試通過。
 
