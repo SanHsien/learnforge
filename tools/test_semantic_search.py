@@ -3,6 +3,15 @@ from semantic_search import expand_query, passages, search
 
 
 class SemanticSearchTest(unittest.TestCase):
+    def test_summary_rejects_missing_suite_before_inference(self):
+        from unittest.mock import patch
+        import evaluate_semantic_search as audit
+        with patch.object(audit, 'RESERVE', []), patch.object(audit, 'LocalEmbedder') as model, \
+                patch('sys.argv', ['evaluate', '.', '--suite-summary']):
+            with self.assertRaisesRegex(ValueError, '134'):
+                audit.main()
+            model.assert_not_called()
+
     def test_invalid_evaluation_fails_before_inference(self):
         from evaluate_semantic_search import evaluate
         for cases in ([], [('q', (-1,))], [('q', (1,))], [('q', (False,))]):

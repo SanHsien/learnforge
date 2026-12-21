@@ -147,8 +147,20 @@ def run():
                     create_subject(page, "Biology", "Biology saved material", "Biology practice")
                     create_learner(page, "Synthetic B")
                     create_subject(page, "Astronomy", "Astronomy saved material", "Astronomy practice")
-                    select_learner(page, "Synthetic A")
+                    # Observe the switch before IndexedDB can resolve the new subject list.
+                    assert page.evaluate("""() => {
+                        const learner = document.querySelector('#learner');
+                        learner.value = Array.from(learner.options).find(o => o.text === 'Synthetic A').value;
+                        learner.dispatchEvent(new Event('change'));
+                        const subject = document.querySelector('#subject');
+                        return document.querySelector('#workspace').hidden && subject.disabled &&
+                            subject.options.length === 1 && !subject.value;
+                    }""")
                     select_subject(page, "Physics")
+                    page.locator('#subject').press('Home')
+                    assert page.locator('#workspace').is_hidden()
+                    select_subject(page, "Physics")
+
                     def preview(provider, question):
                         if page.locator('#tutorProvider').input_value() != provider:
                             page.locator('#tutorProvider').select_option(provider)

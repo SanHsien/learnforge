@@ -148,9 +148,13 @@ def launch_worker(command):
             process._transcription_job = attach_job(process)
             resume_process(process)
         except BaseException:
-            close_worker_job(process)
-            process.kill()
-            process.wait(timeout=10)
+            try:
+                close_worker_job(process)
+            finally:
+                try:
+                    process.kill()
+                finally:
+                    process.wait(timeout=10)
             raise
     elif os.name == 'posix' and isinstance(process, SYSTEM_POPEN):
         # Only claim a group created for this worker, never the server group.

@@ -8,12 +8,15 @@
 install -d -m 0755 /opt/learnforge/server /etc/learnforge
 install -m 0755 server/purge-expired-epochs.sh server/maintenance-connection.sh /opt/learnforge/server/
 install -m 0644 deploy/systemd/learnforge-epoch-cleanup* /etc/systemd/system/
-install -m 0600 deploy/systemd/epoch-maintenance.env.example /etc/learnforge/epoch-maintenance.env
+if [ ! -e /etc/learnforge/epoch-maintenance.env ]; then
+    install -m 0600 deploy/systemd/epoch-maintenance.env.example /etc/learnforge/epoch-maintenance.env
+fi
 ~~~
 
 填入實際 PGHOST、PGDATABASE、PGUSER，維持 PGSSLMODE=verify-full。將可信 CA 放在 /etc/learnforge/maintenance-ca.pem，允許維護帳號讀取。由秘密管理服務建立 /etc/learnforge/maintenance.pgpass，擁有者為 learnforge-maintenance，權限 0600。先核對目標及保留政策，手動啟動即會刪除過期資料。
 
 ~~~sh
+systemd-analyze verify /etc/systemd/system/learnforge-epoch-cleanup*.service /etc/systemd/system/learnforge-epoch-cleanup.timer
 systemctl daemon-reload
 systemctl start learnforge-epoch-cleanup.service
 journalctl -u learnforge-epoch-cleanup.service -n 20 --no-pager

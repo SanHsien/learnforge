@@ -356,7 +356,6 @@ def main():
              for index, query in enumerate(queries)]
     if args.extended:
         samples, cases = EXTENDED_MATERIAL, EXTENDED_CASES
-    embed = LocalEmbedder(args.model_directory)
     if args.applied:
         sets = APPLIED_SETS
     elif args.cross_domain:
@@ -380,7 +379,10 @@ def main():
     elif args.independent or args.fresh or args.relative_holdout:
         sets = RELATIVE_HOLDOUT_SETS if args.relative_holdout else (FRESH_SETS if args.fresh else INDEPENDENT_SETS)
     else:
-        return 0 if evaluate(samples, cases, embed) == len(cases) else 1
+        return 0 if evaluate(samples, cases, LocalEmbedder(args.model_directory)) == len(cases) else 1
+    if args.suite_summary and sum(len(group) for _, _, group in sets) != 134:
+        raise ValueError('Incomplete suite summary: expected 134 cases')
+    embed = LocalEmbedder(args.model_directory)
     passed = total = 0
     for name, samples, cases in sets:
         if not args.suite_summary:

@@ -16,6 +16,7 @@ let snapshot = [];
 let pendingMaterialSource = null;
 let importGeneration = 0;
 let subjectRefreshGeneration = 0;
+let workspaceGeneration = 0;
 let imagePreviewUrl = null;
 let mediaPreviewUrl = null;
 let pendingImageFile = null;
@@ -87,22 +88,39 @@ function setOptions(select, items, placeholder) {
 }
 
 async function refreshLearners(selectId = learnerId) {
+  const generation = ++subjectRefreshGeneration;
   const learners = await listLearners();
+  if (generation !== subjectRefreshGeneration) return;
   setOptions($('learner'), learners, '請選擇學習者');
   $('learner').value = learners.some(l => l.id === selectId) ? selectId : '';
   learnerId = $('learner').value;
-  await refreshSubjects();
+  const selectedSubject = subjectId;
+  subjectId = '';
+  await refreshSubjects(selectedSubject);
 }
 
 async function refreshSubjects(selectId = subjectId) {
   const generation = ++subjectRefreshGeneration;
   const requestedLearner = learnerId;
   const available = Boolean(requestedLearner);
-  $('subject').disabled = !available;
+  if (!subjectId) {
+    $('subject').disabled = true;
+    setOptions($('subject'), [], available ? '科目載入中' : '請先選擇學習者');
+    await refreshWorkspace();
+    if (generation !== subjectRefreshGeneration) return;
+  }
   $('subjectName').disabled = !available;
   $('addSubject').querySelector('button').disabled = !available;
-  const subjects = available ? await listSubjects(requestedLearner) : [];
+  let subjects;
+  try {
+    subjects = available ? await listSubjects(requestedLearner) : [];
+  } catch (error) {
+    if (generation !== subjectRefreshGeneration) return;
+    if (!subjectId) setOptions($('subject'), [], '載入失敗，請重新選擇學習者');
+    throw error;
+  }
   if (generation !== subjectRefreshGeneration || requestedLearner !== learnerId) return;
+  $('subject').disabled = !available;
   setOptions($('subject'), subjects, available ? '請選擇科目' : '請先選擇學習者');
   $('subject').value = subjects.some(s => s.id === selectId) ? selectId : '';
   subjectId = $('subject').value;
@@ -110,6 +128,7 @@ async function refreshSubjects(selectId = subjectId) {
 }
 
 async function refreshWorkspace() {
+  const generation = ++workspaceGeneration;
   if (cloudScopeKey !== JSON.stringify([learnerId, subjectId]) || !cloudSubmitted) resetCloudSync();
   resetTutorPreview();
   resetSemanticSearch();
@@ -140,7 +159,7 @@ async function refreshWorkspace() {
   const [learner, subject, attempts, versions] = await Promise.all([
     getLearner(requestedLearner), getSubject(requestedSubject), listAttempts(requestedLearner, requestedSubject), listMaterialVersions(requestedLearner, requestedSubject)
   ]);
-  if (requestedLearner !== learnerId || requestedSubject !== subjectId) return;
+  if (generation !== workspaceGeneration || requestedLearner !== learnerId || requestedSubject !== subjectId) return;
   if (!learner || !subject || subject.learnerId !== learner.id) throw new Error('學習空間驗證失敗');
   snapshot = attempts;
   renderCatalog(subject, attempts);
@@ -325,6 +344,7 @@ $('addSubject').addEventListener('submit', event => { event.preventDefault(); sa
 }); });
 
 $('subject').addEventListener('change', () => safe(async () => {
+  subjectRefreshGeneration++;
   subjectId = $('subject').value;
   await refreshWorkspace();
 }));

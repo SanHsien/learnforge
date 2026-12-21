@@ -20,6 +20,17 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows Job startup')
+    def test_failed_job_close_still_reaps_suspended_child(self):
+        with patch('local_server.subprocess.Popen') as spawn, \
+                patch('windows_job.attach_job', return_value=42), \
+                patch('windows_job.resume_process', side_effect=OSError('resume')), \
+                patch('windows_job.close_job', side_effect=OSError('close')):
+            with self.assertRaisesRegex(OSError, 'close'):
+                launch_worker(['synthetic'])
+            spawn.return_value.kill.assert_called_once()
+            spawn.return_value.wait.assert_called_once_with(timeout=10)
+
     def test_loopback_server_binds_without_hostname_resolution(self):
         with patch('socket.getfqdn', side_effect=AssertionError('unexpected hostname lookup')):
             with LocalServer(('127.0.0.1', 0), Handler) as server:
