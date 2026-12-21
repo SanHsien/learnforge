@@ -18,6 +18,12 @@ python -X utf8 windows/accept.py
 
 驗收使用臨時資料夾及獨立的 AcceptanceWebView 設定檔。測試前先關閉 LearnForge 與舊的 4173 服務。測試安裝停用捷徑與解除安裝登錄，保留實際檔案安裝及解除安裝流程。遇到新版本，另以舊版使用者資料副本測試升級。
 
+## 隨附元件
+
+打包時由 `windows/inventory.py` 核對 24 個 Python 套件的版本、原生檔案數與授權文件，結果存入程式目錄的 `Python-packages.csv`。兩份補充文件取自 [CTranslate2 4.9.4](https://github.com/OpenNMT/CTranslate2/blob/v4.9.4/LICENSE) 及 [tokenizers 0.23.3](https://github.com/huggingface/tokenizers/blob/v0.23.3/LICENSE)。更新版本時重新核對來源。
+
+這份清單只核對檔案存在與套件版本。發布前仍需逐項確認原生元件（含 PyAV 內附的 FFmpeg）、瀏覽器資源及模型使用條件。模型由使用者另行下載。
+
 ## 交付
 
 dist/release 包含 LearnForge-Setup.exe、LearnForge-Portable.zip、Manual.pdf、Quickstart.pdf、SHA256SUMS.txt。下載後用 `Get-FileHash .\LearnForge-Setup.exe -Algorithm SHA256` 比對同一批成品附帶的清單。檔案雜湊不能證明發行者身分。

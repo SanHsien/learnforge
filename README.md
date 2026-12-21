@@ -4,11 +4,11 @@
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版
+## 安裝 Windows 桌面測試版 0.1.2
 
 從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
 
-- **一般安裝**　執行 `LearnForge-Setup.exe`，從桌面捷徑啟動。
+- **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」，從桌面捷徑啟動。更新前請先備份、關閉程式並沿用原安裝位置。
 - **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
 - **第一次使用**　選取家人與空白科目，點「載入範例教材」。上方選單可開啟快速入門與使用手冊，亦可讀取[圖文版原稿](windows/guide.html)。
 - **選用模型**　「模型管理」可下載 E5 搜尋與 Whisper 轉錄，每個約 500 MB。確認後從 Hugging Face 下載並核對 SHA-256，重啟後啟用。移除模型前先儲存工作。

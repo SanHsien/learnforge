@@ -6,6 +6,7 @@ import shutil
 from zipfile import ZipFile, ZIP_DEFLATED
 from playwright.sync_api import sync_playwright
 from build import APP, DIST, WIN, ROOT, run
+from inventory import inventory
 
 OUT = DIST / 'release'
 
@@ -21,6 +22,8 @@ def guides():
                 'sections => sections.some(section => section.offsetHeight > 297 * 96 / 25.4)'):
             raise RuntimeError('Manual sections must each fit one A4 page')
         for name, pages in [('Manual', ''), ('Quickstart', '1')]:
+            page.evaluate('(name) => { document.title = name; }',
+                          'LearnForge 學習工坊｜' + ('快速入門' if name == 'Quickstart' else '使用手冊'))
             page.pdf(path=APP / (name + '.pdf'), prefer_css_page_size=True,
                      page_ranges=pages, print_background=True)
             shutil.copy(APP / (name + '.pdf'), OUT / (name + '.pdf'))
@@ -29,6 +32,11 @@ def guides():
 
 def package():
     OUT.mkdir(exist_ok=True)
+    shutil.copytree(WIN / 'notices', APP / 'notices', dirs_exist_ok=True)
+    rows = inventory(APP)
+    manifest = 'Package,Version,Native files,License or notice files\n'
+    manifest += ''.join(','.join(map(str, row)) + '\n' for row in rows)
+    (APP / 'Python-packages.csv').write_text(manifest, encoding='utf8')
     guides()
     version = json.loads((ROOT / 'package.json').read_text())['version']
     iscc = shutil.which('ISCC.exe') or r'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
