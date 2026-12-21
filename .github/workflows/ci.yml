@@ -15,6 +15,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  windows-cleanup:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Windows Job Objects, private storage and cleanup
+        working-directory: tools
+        run: python -X utf8 -m unittest -v test_local_server test_windows_storage test_boot_cleanup
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -334,6 +334,15 @@ def evaluate(samples, cases, embed, show_details=True):
     return passed
 
 
+# Keep this acceptance baseline independent of the selected input fixtures.
+SUMMARY_COUNTS = {
+    'initial': 8, 'held-out': 6, 'extended': 7, 'physics': 6, 'finance': 6,
+    'biology': 8, 'economics': 8, 'chemistry': 6, 'statistics': 7, 'geology': 8,
+    'networking': 8, 'music': 8, 'astronomy': 8, 'cooking': 8, 'optics': 8,
+    'library': 8, 'textiles': 8, 'mapping': 8,
+}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('model_directory', type=Path)
@@ -380,8 +389,10 @@ def main():
         sets = RELATIVE_HOLDOUT_SETS if args.relative_holdout else (FRESH_SETS if args.fresh else INDEPENDENT_SETS)
     else:
         return 0 if evaluate(samples, cases, LocalEmbedder(args.model_directory)) == len(cases) else 1
-    if args.suite_summary and sum(len(group) for _, _, group in sets) != 134:
-        raise ValueError('Incomplete suite summary: expected 134 cases')
+    if args.suite_summary:
+        counts = {name: len(group) for name, _, group in sets}
+        if len(counts) != len(sets) or counts != SUMMARY_COUNTS:
+            raise ValueError('Incomplete suite summary: expected 134 cases across 18 distinct suites')
     embed = LocalEmbedder(args.model_directory)
     passed = total = 0
     for name, samples, cases in sets:

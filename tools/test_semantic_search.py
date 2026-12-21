@@ -12,6 +12,31 @@ class SemanticSearchTest(unittest.TestCase):
                 audit.main()
             model.assert_not_called()
 
+    def test_summary_rejects_duplicate_suite_even_with_134_cases(self):
+        from unittest.mock import patch
+        import evaluate_semantic_search as audit
+        with (
+            patch.object(audit, 'RESERVE', [audit.APPLIED_SETS[0]]),
+            patch.object(audit, 'LocalEmbedder') as model,
+            patch('sys.argv', ['evaluate', '.', '--suite-summary']),
+        ):
+            with self.assertRaisesRegex(ValueError, '134'):
+                audit.main()
+            model.assert_not_called()
+
+    def test_summary_runs_all_current_suites(self):
+        from unittest.mock import patch
+        import evaluate_semantic_search as audit
+        with (
+            patch.object(audit, 'LocalEmbedder'),
+            patch.object(audit, 'evaluate', side_effect=lambda _, cases, *a, **kw: len(cases)) as run,
+            patch('sys.argv', ['evaluate', '.', '--suite-summary']),
+            patch('builtins.print') as output,
+        ):
+            self.assertEqual(audit.main(), 0)
+            self.assertEqual(run.call_count, 18)
+            output.assert_called_with('134/134 total passed')
+
     def test_invalid_evaluation_fails_before_inference(self):
         from evaluate_semantic_search import evaluate
         for cases in ([], [('q', (-1,))], [('q', (1,))], [('q', (False,))]):
