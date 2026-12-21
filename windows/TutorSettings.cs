@@ -8,7 +8,9 @@ using System.Windows.Forms;
 sealed class TutorSettings : Form {
     readonly string[] ids = { "openai", "anthropic", "google" };
     readonly ComboBox platform = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-    readonly TextBox model = new TextBox();
+    readonly ComboBox model = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, MaxDropDownItems = 9 };
+    readonly Button refresh = new Button();
+    int generation;
     readonly TextBox secret = new TextBox { UseSystemPasswordChar = true };
     readonly Label hint = new Label(), status = new Label(), active = new Label();
     readonly Button probe = new Button(), save = new Button(), disable = new Button();
@@ -29,10 +31,12 @@ sealed class TutorSettings : Form {
         Add(active, "讀取中…", 20, 18, 500, 30);
         platform.Items.AddRange(new string[] { "ChatGPT (OpenAI)", "Claude (Anthropic)", "Gemini (Google)" });
         Row("平台", platform, 58);
-        Row("模型 ID", model, 102);
-        Row("API Key", secret, 146);
-        Add(hint, "", 126, 179, 395, 32);
-        Add(new Label(), "請從平台的 API 控制台複製模型 ID 和金鑰。金鑰由目前 Windows 帳戶加密保管，同一帳戶下的家人共用。", 20, 213, 500, 48);
+        Row("API Key", secret, 102);
+        Add(hint, "", 126, 135, 395, 28);
+        Row("模型", model, 166);
+        model.Width = 278;
+        Add(refresh, "重新取得", 412, 163, 108, 34);
+        Add(new Label(), "輸入金鑰後會自動向所選平台查詢模型，不傳教材。請下拉選擇或手動輸入。儲存後由同一 Windows 帳戶共用。", 20, 213, 500, 48);
         Add(probe, "測試連線", 20, 270, 132, 38);
         Add(save, "儲存並啟用", 162, 270, 156, 38);
         Add(disable, "停用並刪除金鑰", 328, 270, 192, 38);
@@ -41,14 +45,25 @@ sealed class TutorSettings : Form {
         Add(close, "關閉", 408, 378, 112, 36);
         CancelButton = close;
         platform.SelectedIndexChanged += delegate {
+            generation++;
+            model.Items.Clear();
             secret.Clear();
             bool reuse = stored == platform.SelectedIndex;
             model.Text = reuse ? savedModel : "";
-            hint.Text = reuse ? "已保管金鑰，留空可沿用。輸入新值可更換。" : "請輸入此平台的 API Key。";
+            hint.Text = reuse ? "金鑰已保存。按「重新取得」可沿用並查詢。" : "請輸入此平台的 API Key。";
             status.Text = "";
         };
         model.TextChanged += delegate { status.Text = ""; };
-        secret.TextChanged += delegate { status.Text = ""; };
+        secret.TextChanged += async delegate {
+            int version = ++generation;
+            model.Items.Clear();
+            model.Text = secret.Text.Length == 0 && platform.SelectedIndex == stored ? savedModel : "";
+            status.Text = "";
+            if (secret.Text.Trim().Length < 8) return;
+            await Task.Delay(1000);
+            if (!IsDisposed && version == generation && !working) await LoadModels();
+        };
+        refresh.Click += async delegate { await LoadModels(); };
         probe.Click += async delegate { await Run("test"); };
         save.Click += async delegate { await Run("save"); };
         disable.Click += async delegate { await Run("disable"); };
@@ -77,13 +92,46 @@ sealed class TutorSettings : Form {
         disable.Enabled = index >= 0;
     }
 
+    async Task LoadModels() {
+        int index = platform.SelectedIndex;
+        if (working || index < 0) return;
+        string key = secret.Text.Trim();
+        if (!(key == "" && index == stored) && !Regex.IsMatch(key, @"\A[!-~]{1,4096}\z")) {
+            status.Text = "請先輸入此平台的 API Key。"; return;
+        }
+        int version = ++generation;
+        string selected = model.Text;
+        model.Items.Clear();
+        model.Text = selected;
+        status.Text = "正在向 " + platform.Text + " 取得模型清單…";
+        string result;
+        try {
+            using (var p = start("tutor_settings.py models")) {
+                await p.StandardInput.WriteAsync(ids[index] + "\n\n" + key);
+                p.StandardInput.Close();
+                result = (await p.StandardOutput.ReadToEndAsync()).Trim();
+            }
+        } catch (Exception) { result = "failed"; }
+        if (IsDisposed || version != generation) return;
+        if (result.StartsWith("models ", StringComparison.Ordinal)) {
+            string[] names = result.Substring(7).Split(' ');
+            model.Items.AddRange(names);
+            status.Text = "已取得 " + names.Length + " 個模型。請下拉選擇，再測試是否支援家教對話。";
+        } else {
+            string reason = result == "denied" ? "金鑰無效或缺少模型清單權限。" :
+                result == "limited" ? "平台暫時限制查詢次數。" :
+                result == "empty" ? "平台沒有列出可選模型。" : "無法取得模型，請檢查網路或稍後重試。";
+            status.Text = reason + "也可手動輸入模型 ID。";
+        }
+    }
+
     async Task Run(string action) {
         if (working) return;
         string input = "";
         if (action == "test" || action == "save") {
             string name = model.Text.Trim(), key = secret.Text.Trim();
             if (!Regex.IsMatch(name, @"\A[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\z")) {
-                status.Text = "請填入模型 ID（最多 128 個英數字或 . _ : -），不要填網址。"; return;
+                status.Text = "請先下拉選擇模型，或輸入有效的模型 ID。"; return;
             }
             if (!(key == "" && stored == platform.SelectedIndex) && !Regex.IsMatch(key, @"\A[!-~]{1,4096}\z")) {
                 status.Text = "請填入有效的 API Key，勿含空白。"; return;
@@ -95,6 +143,7 @@ sealed class TutorSettings : Form {
                 && !Confirm("要以新設定取代原平台和金鑰嗎？")) return;
         }
         if (action == "disable" && !Confirm("刪除本機保存的設定與金鑰？已送出的請求無法撤回。")) return;
+        generation++;
         working = true;
         Enabled = false;
         status.Text = action == "test" ? "正在測試連線…" : "處理中…";

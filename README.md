@@ -4,7 +4,7 @@
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版 0.1.5
+## 安裝 Windows 桌面測試版 0.1.6
 
 從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
 
@@ -53,10 +53,13 @@ OCR 與轉錄結果都需人工校對。影音轉錄只有部分平台及品質�
 
 ### Windows 桌面版設定 AI 家教
 
-1. 點上方「AI 家教設定」，選 ChatGPT、Claude 或 Gemini，從供應商的 API 控制台貼上模型 ID 與 API Key。
-2. 按「測試連線」並確認。只送出 `Reply only with OK.`，可能收費。測試不會儲存設定。若失敗，檢查網路、金鑰、模型權限及額度。
-3. 按「儲存並啟用」。在家教區選同一平台，重新產生預覽、確認內容後送出。無須重啟。只改模型時可留空金鑰，換平台須重填。
-4. 「停用並刪除金鑰」會刪除本機設定。已送出的請求無法撤回，若需撤銷金鑰，請到供應商控制台操作。
+1. 點上方「AI 家教設定」，先選平台，再貼上該平台的 API Key。停止輸入約一秒後會自動向該平台查詢模型，不會傳送教材或作答。
+2. 從「模型」下拉選單選一個模型。已有金鑰可留空並按「重新取得」。若平台不允許列出模型，可手動輸入模型 ID。
+3. 按「測試連線」並確認。只送出 `Reply only with OK.`，可能收費。測試不會儲存設定。若失敗，檢查網路、金鑰、模型權限及額度。
+4. 按「儲存並啟用」。在家教區選同一平台，重新產生預覽、確認內容後送出。無須重啟。只改模型時可留空金鑰，換平台須重填。
+5. 「停用並刪除金鑰」會刪除本機設定。已送出的請求無法撤回，若需撤銷金鑰，請到供應商控制台操作。
+
+清單來自 [OpenAI](https://platform.openai.com/docs/api-reference/models/list)、[Claude](https://platform.claude.com/docs/en/api/models/list) 或 [Gemini](https://ai.google.dev/api/models)。Gemini 只列出支援 `generateContent` 的模型。平台列出的模型未必支援家教對話，建議先測試再儲存。
 
 安裝版與免安裝版共用一組設定。桌面版以 [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) 加密保管，金鑰不進網頁或學習備份。同一 Windows 帳戶的其他使用者仍能使用或更改設定。解除安裝會保留設定，移交電腦前請先停用並刪除金鑰。
 

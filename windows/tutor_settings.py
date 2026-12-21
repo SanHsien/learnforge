@@ -60,13 +60,17 @@ def command(action, fields):
             return 'disabled'
         provider, model, _ = read()
         return provider + ' ' + model
-    if action not in ('test', 'save'):
+    if action not in ('test', 'save', 'models'):
         raise ValueError()
     provider, model, key = fields
     if not key:
         old, _, key = read()
         if provider != old:
             raise ValueError()
+    if action == 'models':
+        from tutor_models import discover
+        environment(provider, 'discovery', key)
+        return discover(provider, key)
     env = environment(provider, model, key)
     if action == 'test':
         request_tutor(provider, 'Reply only with OK.', env=env)

@@ -13,7 +13,7 @@
 
 ## 系統總覽
 
-桌面版透過原生設定視窗與標準輸入傳送設定，Python 使用 Windows DPAPI 加密後原子替換 `%LOCALAPPDATA%\LearnForge\tutor.dpapi`。設定不經 HTTP、命令列參數或 IndexedDB。本機服務每次請求讀取目前設定，缺漏或解密失敗時停用，不回退至環境變數。僅獨立啟動的 Python 服務保留環境變數設定。測試連線使用固定短句，教材請求另需逐次同意。
+桌面版透過原生設定視窗與標準輸入傳送設定，Python 使用 Windows DPAPI 加密後原子替換 `%LOCALAPPDATA%\LearnForge\tutor.dpapi`。設定不經 HTTP、命令列參數或 IndexedDB。本機服務每次請求讀取目前設定，缺漏或解密失敗時停用，不回退至環境變數。僅獨立啟動的 Python 服務保留環境變數設定。桌面模型清單只向所選平台的固定 HTTPS 位址查詢，金鑰放在請求標頭，不跟隨重新導向。切換平台或修改金鑰會捨棄過期結果。測試連線使用固定短句，教材請求另需逐次同意。
 
 Windows 桌面版由 WinForms 啟動內嵌 Python，收到本機服務就緒訊號後才導向 127.0.0.1:4173。WebView2 使用獨立的使用者資料目錄。視窗關閉時釋放標準輸入管線，伺服器據此退出。下載的模型須通過固定雜湊校驗才會啟用。詳見 [Windows 建置說明](../windows/README.md)。
 
