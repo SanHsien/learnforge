@@ -20,9 +20,13 @@ python -X utf8 windows/accept.py
 
 ## 隨附元件
 
-打包時由 `windows/inventory.py` 核對 24 個 Python 套件的版本、原生檔案數與授權文件，結果存入程式目錄的 `Python-packages.csv`。兩份補充文件取自 [CTranslate2 4.9.4](https://github.com/OpenNMT/CTranslate2/blob/v4.9.4/LICENSE) 及 [tokenizers 0.23.3](https://github.com/huggingface/tokenizers/blob/v0.23.3/LICENSE)。更新版本時重新核對來源。
+0.1.3 的 `inventory.py` 比對 6 個固定版本的 Python 套件及其聲明，產生 `Python-packages.csv`。打包與解壓驗收均比對 [native.json](native.json) 的 86 個第三方原生與 WASM 檔案。升級相依項時先查來源、版本與授權，再更新雜湊。禁止直接以建置結果覆蓋基準。
 
-這份清單只核對檔案存在與套件版本。發布前仍需逐項確認原生元件（含 PyAV 內附的 FFmpeg）、瀏覽器資源及模型使用條件。模型由使用者另行下載。
+- 內嵌 Python、WebView2 SDK、ONNX Runtime、Mammoth、PDF.js 與 OCR 的授權位置見 [ThirdParty.txt](notices/ThirdParty.txt)。依 [Apache 2.0 第 4 節](https://www.apache.org/licenses/LICENSE-2.0#redistribution) 標出 Tesseract.js 修改，JSZip 選用 MIT。WebView2 Runtime 由系統提供。
+- 舊版 PyAV 的 FFmpeg 回報 LGPL v3+，但組態啟用了 x264、x265，且實際包含相關 DLL。[FFmpeg 授權說明](https://ffmpeg.org/legal.html) 將 libx264 列為 GPL 元件。CTranslate2 另含 NVIDIA cuDNN、Intel OpenMP。未據此推定整包可再散布，已將這些檔案排除於兩種成品。
+- [E5](https://huggingface.co/intfloat/multilingual-e5-small) 和 [Whisper](https://huggingface.co/Systran/faster-whisper-small) 模型卡均標示 MIT。由使用者選擇後直接向來源下載，模型見 [models.json](models.json)，18 個轉錄套件見 [engine.json](engine.json)。請勿把使用者下載目錄加入成品。
+
+雜湊只用來偵測變更。正式發布前仍需逐項確認 Microsoft 執行階段與原生庫的再散布條款、瀏覽器合併檔所含間接依賴的聲明，以及選用下載流程適用的授權義務。
 
 ## 交付
 
