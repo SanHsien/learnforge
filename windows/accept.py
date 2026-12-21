@@ -18,7 +18,7 @@ def invoke(*args, profile, timeout=180):
 
 def check_app(folder, profile):
     invoke(folder / 'LearnForge.exe', '--smoke', profile=profile, timeout=90)
-    if not (profile / 'LearnForge/WebView').is_dir():
+    if not (profile / 'LearnForge/AcceptanceWebView').is_dir():
         raise RuntimeError('Missing WebView2 profile')
     with socket.socket() as sock:
         if sock.connect_ex(('127.0.0.1', 4173)) == 0:
@@ -38,13 +38,12 @@ def main():
             archive.extractall(portable)
         check_app(portable, profile)
         print('Portable WebView2 passed', flush=True)
-        sentinel = profile / 'LearnForge/keep.txt'
-        sentinel.write_text('synthetic')
+        sentinel = profile / 'LearnForge/acceptance.seeded'
         for step in ['install', 'reinstall']:
             invoke(OUT / 'LearnForge-Setup.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
                    '/LearnForgeTest=1', '/DIR=' + str(installed), profile=profile)
             check_app(installed, profile)
-            if sentinel.read_text() != 'synthetic':
+            if sentinel.read_text() != '1':
                 raise RuntimeError('Profile changed during ' + step)
             print(step + ' passed', flush=True)
         invoke(installed / 'unins000.exe', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', profile=profile)
@@ -52,9 +51,10 @@ def main():
             if not (installed / 'LearnForge.exe').exists():
                 break
             time.sleep(.25)
-        if (installed / 'LearnForge.exe').exists() or sentinel.read_text() != 'synthetic':
+        if (installed / 'LearnForge.exe').exists() or sentinel.read_text() != '1':
             raise RuntimeError('Uninstall state invalid')
-        print('Uninstall preserved profile', flush=True)
+        check_app(portable, profile)
+        print('Uninstall preserved synthetic IndexedDB learner', flush=True)
         time.sleep(2)
 
 

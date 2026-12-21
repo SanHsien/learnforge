@@ -109,7 +109,7 @@ sealed class Desktop : Form {
             if (await Task.WhenAny(ready, Task.Delay(60000)) != ready || await ready != "READY")
                 throw new IOException();
             if (closing) return;
-            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(state, "WebView"));
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(state, test ? "AcceptanceWebView" : "WebView"));
             await view.EnsureCoreWebView2Async(env);
             var web = view.CoreWebView2;
             web.Settings.AreHostObjectsAllowed = false;
@@ -132,9 +132,22 @@ sealed class Desktop : Form {
         bar.Enabled = true;
         if (test) {
             try {
+                // Only the separate acceptance profile receives synthetic data.
+                bool seed = !File.Exists(Path.Combine(state, "acceptance.seeded"));
+                if (seed) {
+                    await Task.Delay(400);
+                    await view.CoreWebView2.ExecuteScriptAsync(
+                        "document.querySelector('#learnerName').value='P5 Synthetic';" +
+                        "document.querySelector('#addLearner').requestSubmit()");
+                }
                 for (int i = 0; i < 80; i++) {
-                    string result = await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#learner option')?.textContent === '請選擇學習者' && !!window.indexedDB");
-                    if (result == "true") { Environment.ExitCode = 0; break; }
+                    string result = await view.CoreWebView2.ExecuteScriptAsync(
+                        "Array.from(document.querySelectorAll('#learner option')).some(o=>o.textContent==='P5 Synthetic')");
+                    if (result == "true") {
+                        if (seed) File.WriteAllText(Path.Combine(state, "acceptance.seeded"), "1");
+                        Environment.ExitCode = 0;
+                        break;
+                    }
                     await Task.Delay(150);
                 }
             } catch (Exception) { Environment.ExitCode = 1; }

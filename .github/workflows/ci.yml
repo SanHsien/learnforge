@@ -35,6 +35,10 @@ jobs:
         run: python -X utf8 -m unittest discover -s tools -p "test_*.py" -v
       - name: Check synthetic tutor consent and scope
         run: python -X utf8 tools/tutor_browser_smoke.py --chromium
+      - name: Check model installation and restore encrypted backups
+        run: |
+          python -X utf8 windows/test_models.py
+          python -X utf8 tools/encrypted_backup_browser_smoke.py
       - name: Build Windows x64 desktop
         run: python -X utf8 windows/build.py
       - name: Package setup, portable ZIP and guides
