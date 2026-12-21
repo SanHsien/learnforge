@@ -68,3 +68,10 @@ test('複習和補強清單以每題最後一次作答為準', () => {
   assert.deepEqual(reviewQueue([old,current,other],now),{due:[other],mistakes:[other]});
   assert.deepEqual(reviewQueue([],now),{due:[],mistakes:[]});
 });
+
+test('Socratic prompts narrow the question, explain repeated errors and check reasoning', () => {
+  const prompt = tutorPrompt({name:'甲'}, {name:'物理', material:''}, []);
+  assert.match(prompt, /每次只問一題/);
+  assert.match(prompt, /縮小問題.*簡短解釋再換題/);
+  assert.match(prompt, /追問理由或反例/);
+});

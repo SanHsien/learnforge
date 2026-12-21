@@ -1,0 +1,171 @@
+using System;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+sealed class Desktop : Form {
+    const string Origin = "http://127.0.0.1:4173/";
+    readonly string root = AppDomain.CurrentDomain.BaseDirectory;
+    readonly string state = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "LearnForge");
+    readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
+    readonly MenuStrip bar = new MenuStrip();
+    readonly bool test;
+    Process server;
+    bool closing, busy;
+
+    [STAThread]
+    static int Main(string[] args) {
+        bool first;
+        using (var mutex = new Mutex(true, @"Local\LearnForge.Desktop", out first)) {
+            if (!first) return 2;
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new Desktop(args.Length == 1 && args[0] == "--smoke"));
+            return Environment.ExitCode;
+        }
+    }
+
+    Desktop(bool smoke) {
+        test = smoke;
+        Text = "LearnForge 學習工坊 ｜ 啟動中";
+        Size = new Size(1150, 820);
+        StartPosition = FormStartPosition.CenterScreen;
+        if (test) { Opacity = 0; ShowInTaskbar = false; Environment.ExitCode = 1; }
+        Controls.Add(view);
+        Controls.Add(bar);
+        bar.Items.Add("快速入門", null, delegate { Guide("Quickstart"); });
+        bar.Items.Add("使用手冊", null, delegate { Guide("Manual"); });
+        bar.Items.Add("載入範例教材", null, async delegate {
+            string ok = await view.CoreWebView2.ExecuteScriptAsync(
+                @"(() => {
+                    const field = document.querySelector('#material');
+                    if (!field || field.value || document.querySelector('#workspace').hidden) return false;
+                    field.value = '水在一大氣壓下約 100°C 沸騰。外界氣壓降低，水的沸點也降低。想一想：在高山煮飯為什麼需要更多時間？';
+                    field.dispatchEvent(new Event('input', {bubbles:true}));
+                    field.focus();
+                    return true;
+                })()");
+            if (ok != "true") MessageBox.Show("請先選擇一個教材空白的科目。");
+        });
+        var models = new ToolStripMenuItem("模型管理");
+        bar.Items.Add(models);
+        foreach (string key in new [] {"e5", "whisper"}) {
+            string label = key == "e5" ? "E5 語意搜尋" : "Whisper 轉錄";
+            bool present = Directory.Exists(Path.Combine(state, key));
+            models.DropDownItems.Add((present ? "移除 " : "下載 ") + label, null,
+                async delegate { await Manage(key, present); });
+        }
+        bar.Enabled = false;
+        Shown += async delegate { await Start(); };
+    }
+
+    void Guide(string name) {
+        try { Process.Start(Path.Combine(root, name + ".pdf")); }
+        catch { MessageBox.Show("請安裝 PDF 閱讀器，或從安裝目錄開啟手冊。"); }
+    }
+
+    Process Python(string args) {
+        return Process.Start(new ProcessStartInfo(Path.Combine(root, @"runtime\python.exe"),
+            @"-B tools\desktop.py " + args) {
+            WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true
+        });
+    }
+
+    async Task Manage(string key, bool remove) {
+        string prompt = remove ? "移除模型將關閉程式。請先儲存工作。繼續嗎？" :
+            "從 Hugging Face 下載約 500 MB，校驗成功後安裝。下載結束前請保持程式開啟。繼續嗎？";
+        if (MessageBox.Show(prompt, "模型管理", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        bar.Enabled = false;
+        busy = true;
+        try {
+            if (remove) { view.Dispose(); StopServer(); }
+            using (var job = Python((remove ? "remove " : "install ") + key)) {
+                string line;
+                while ((line = await job.StandardOutput.ReadLineAsync()) != null)
+                    Text = "LearnForge ｜ " + line;
+                job.WaitForExit();
+                MessageBox.Show(job.ExitCode == 0 ? "完成。請重新啟動 LearnForge。" :
+                    "操作失敗，請確認網路、磁碟空間及檔案權限後重試。");
+            }
+        } catch (Exception) { MessageBox.Show("無法管理模型。"); }
+        finally {
+            busy = false;
+            if (remove) Close();
+            else { Text = "LearnForge 學習工坊"; bar.Enabled = true; }
+        }
+    }
+
+    async Task Start() {
+        try {
+            Directory.CreateDirectory(state);
+            server = Python("");
+            var ready = server.StandardOutput.ReadLineAsync();
+            if (await Task.WhenAny(ready, Task.Delay(60000)) != ready || await ready != "READY")
+                throw new IOException();
+            if (closing) return;
+            var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(state, "WebView"));
+            await view.EnsureCoreWebView2Async(env);
+            var web = view.CoreWebView2;
+            web.Settings.AreHostObjectsAllowed = false;
+            web.Settings.IsWebMessageEnabled = false;
+            web.NavigationStarting += (s,e) => { e.Cancel = !e.Uri.StartsWith(Origin, StringComparison.Ordinal) || server == null || server.HasExited; };
+            web.NewWindowRequested += (s,e) => { e.Handled = true; };
+            web.NavigationCompleted += Loaded;
+            server.Exited += delegate {
+                if (!closing && IsHandleCreated) BeginInvoke((Action)delegate { if (!closing) Fail(); });
+            };
+            server.EnableRaisingEvents = true;
+            web.Navigate(Origin);
+        } catch (Exception) { if (!closing) Fail(); }
+    }
+
+    async void Loaded(object sender, CoreWebView2NavigationCompletedEventArgs e) {
+        if (closing) return;
+        if (!e.IsSuccess) { Fail(); return; }
+        Text = "LearnForge 學習工坊";
+        bar.Enabled = true;
+        if (test) {
+            try {
+                for (int i = 0; i < 80; i++) {
+                    string result = await view.CoreWebView2.ExecuteScriptAsync("document.querySelector('#learner option')?.textContent === '請選擇學習者' && !!window.indexedDB");
+                    if (result == "true") { Environment.ExitCode = 0; break; }
+                    await Task.Delay(150);
+                }
+            } catch (Exception) { Environment.ExitCode = 1; }
+            Close();
+        } else if (!File.Exists(Path.Combine(state, "intro.seen"))) {
+            MessageBox.Show("① 新增家人與科目。\n② 貼上教材並儲存。\n③ 建立題目並記錄作答。\n\n範例教材：水在一大氣壓下約 100°C 沸騰。\n試問：高山上水的沸點會怎樣改變？\n\n請定期匯出加密備份。上方選單可開啟圖文教學。", "歡迎使用 LearnForge");
+            try { File.WriteAllText(Path.Combine(state, "intro.seen"), "1"); }
+            catch (IOException) { MessageBox.Show("無法保存導覽狀態。"); }
+        }
+    }
+
+    void Fail() {
+        Environment.ExitCode = 1;
+        if (!test) MessageBox.Show("啟動失敗。請確認 WebView2 已安裝、4173 埠未被使用，且模型檔案完整。");
+        Close();
+    }
+
+    void StopServer() {
+        if (server == null) return;
+        server.EnableRaisingEvents = false;
+        server.StandardInput.Close();
+        if (!server.WaitForExit(25000)) Environment.ExitCode = 1;
+        server.Dispose();
+        server = null;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e) {
+        if (busy) { e.Cancel = true; return; }
+        closing = true;
+        view.Dispose();
+        StopServer();
+        base.OnFormClosing(e);
+    }
+}

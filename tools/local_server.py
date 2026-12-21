@@ -445,6 +445,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._semantic_search()
         if urlsplit(self.path).path != '/api/transcribe' or not self._authorized():
             return self._json(403, {'error': '來源或授權不符'})
+        if self.server.model is None:
+            return self._json(503, {'error': '請從模型管理安裝或重新安裝 Whisper，然後重新啟動。'})
         job_id = self.headers.get('X-Job-ID', '')
         try:
             uuid.UUID(job_id)
