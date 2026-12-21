@@ -2,6 +2,7 @@ LearnForge Windows desktop | Third-party notices
 This inventory supplements, and does not replace, license files in the package.
 CPython 3.14.11 (embedded, isolated path configuration changed): runtime/LICENSE.txt
 Microsoft WebView2 SDK 1.0.3650.58: LICENSE.txt and NOTICE.txt. The Evergreen Runtime is not bundled.
+Browser dependencies: notices/Browser.txt. Microsoft conditions: notices/RuntimeTerms.txt.
 Python libraries: Python-packages.csv and libraries/*dist-info. ONNX Runtime also supplies libraries/onnxruntime/ThirdPartyNotices.txt.
 Mammoth: vendor/mammoth-LICENSE.txt. PDF.js: vendor/pdfjs-LICENSE.txt.
 Tesseract.js (modified by LearnForge to support worker initialization cancellation and timeouts):

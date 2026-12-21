@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import threading
 import urllib.request
@@ -66,9 +67,9 @@ def manage(action, key):
         stage.rename(root)
 
 
-def extract_engine(root, destination):
+def extract_engine(root, destination, files=None):
     # Read and verify the same bytes we unpack. No wheel installation scripts run.
-    for name, (_, digest) in ENGINE.items():
+    for name, (_, digest) in (ENGINE if files is None else files).items():
         data = (root / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError('Invalid engine wheel: ' + name)
@@ -79,7 +80,19 @@ def extract_engine(root, destination):
             wheel.extractall(destination)
 
 
-def serve():
+def launch():
+    # The server loads NumPy DLLs. Remove the private directory only after it exits.
+    with tempfile.TemporaryDirectory(dir=STATE) as folder:
+        try:
+            extract_engine(STATE / 'numpy', folder, CATALOG['numpy'])
+        except (OSError, ValueError):
+            return serve(False)
+        result = subprocess.run([sys.executable, '-B', __file__, 'serve', folder],
+                                stdin=sys.stdin, stdout=sys.stdout, stderr=sys.stderr)
+        raise SystemExit(result.returncode)
+
+
+def serve(numeric):
     from boot_cleanup import boot_id, prepare_storage
     os.environ['HF_HUB_OFFLINE'] = '1'
     STATE.mkdir(parents=True, exist_ok=True)
@@ -89,23 +102,23 @@ def serve():
             return model(key)
         except (ValueError, OSError):
             return None
-    search = available('e5')
-    whisper = available('whisper')
+    search = available('e5') if numeric else None
+    whisper = available('whisper') if numeric else None
     with tempfile.TemporaryDirectory(dir=STATE) as runtime:
         if whisper:
             try:
                 extract_engine(STATE / 'engine', runtime)
             except (OSError, ValueError):
                 whisper = None
-        serve_local(storage, search, whisper, runtime)
+        serve_local(storage, search, whisper, runtime, numeric)
 
 
-def serve_local(storage, search, whisper, runtime):
+def serve_local(storage, search, whisper, runtime, numeric):
     from local_server import LocalServer, Handler
     from semantic_search import LocalEmbedder
     with LocalServer(('127.0.0.1', 4173), Handler, str(whisper) if whisper else None,
                      storage=storage, semantic_embedder=LocalEmbedder(search) if search else None) as server:
-        server.transcription_lib = runtime if whisper else None
+        server.transcription_lib = (runtime, numeric) if whisper else None
 
         def monitor():
             sys.stdin.buffer.read()
@@ -116,7 +129,11 @@ def serve_local(storage, search, whisper, runtime):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3:
+    if len(sys.argv) == 3 and sys.argv[1] == 'serve':
+        sys.path.insert(0, sys.argv[2])
+        serve(sys.argv[2])
+    elif len(sys.argv) == 3:
         manage(*sys.argv[1:])
     else:
-        serve()
+        STATE.mkdir(parents=True, exist_ok=True)
+        launch()

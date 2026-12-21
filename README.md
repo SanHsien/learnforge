@@ -4,17 +4,17 @@
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版 0.1.3
+## 安裝 Windows 桌面測試版 0.1.4
 
 從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
 
-- **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」，從桌面捷徑啟動。更新前請先備份、關閉程式並沿用原安裝位置。
+- **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」。從舊版更新前請先備份、關閉並解除安裝舊版，避免沿用舊元件。免安裝版請解壓至新目錄。
 - **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
-- **第一次使用**　選取家人與空白科目，點「載入範例教材」。上方選單可開啟快速入門與使用手冊，亦可讀取[圖文版原稿](windows/guide.html)。
-- **語意搜尋**　在「模型管理」下載 E5。搜尋與轉錄模型各約 500 MB，來自 Hugging Face。
-- **影音轉錄**　分別下載「Whisper 模型」與「轉錄引擎（PyPI）」，完成後重啟。已有 Whisper 的舊版使用者只需補下載引擎。引擎含第三方可執行元件，確認後才下載，逐檔核對 SHA-256。若不下載，仍可播放影音並手動輸入逐字稿。
+- **第一次使用**　閱讀[第三方條款](windows/notices/RuntimeTerms.txt)，同意後進入程式。選取家人與空白科目，點「載入範例教材」。選單可開啟快速入門與使用手冊，亦可讀取[圖文版原稿](windows/guide.html)。
+- **選用功能**　在「模型管理」先下載共用運算元件（NumPy，來自 PyPI），舊版使用者也需要補裝。語意搜尋另需 E5，轉錄另需 Whisper，模型各約 500 MB，來自 Hugging Face。
+- **影音轉錄**　除共用元件與 Whisper 外，還要下載「轉錄引擎（PyPI）」。已有的模型與引擎可沿用。下載時會核對 SHA-256，完成後重啟。不下載也能播放影音、手動輸入逐字稿。
 
-安裝包不含模型與轉錄引擎。第三方聲明見安裝目錄的 `notices/ThirdParty.txt`。正式散布前的[待確認事項](ROADMAP.md)仍保留，請勿轉發舊版安裝包。
+安裝包不含模型、NumPy 與轉錄引擎。第三方聲明見安裝目錄的 `notices/ThirdParty.txt`。請勿轉發舊版成品或將下載的元件重新打包。詳見[散布條件](windows/README.md#隨附元件)。
 
 兩版共用 `%LOCALAPPDATA%\LearnForge`，解除安裝會保留資料。原瀏覽器與桌面版使用不同設定檔，請先匯出加密備份、停止舊服務，再用桌面版還原。換機也請使用備份。
 

@@ -26,5 +26,11 @@
       "https://huggingface.co/Systran/faster-whisper-small/resolve/536b0662742c02347bc0e980a01041f333bce120/vocabulary.txt",
       "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913"
     ]
+  },
+  "numpy": {
+    "numpy-2.5.5-cp314-cp314-win_amd64.whl": [
+      "https://files.pythonhosted.org/packages/74/e2/494516771374b43060c1b778b371cba53d576abd3aee1275eecd73896e3b/numpy-2.5.5-cp314-cp314-win_amd64.whl",
+      "20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710"
+    ]
   }
 }

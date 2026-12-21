@@ -28,7 +28,23 @@ sealed class Desktop : Form {
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Desktop(args.Length == 1 && args[0] == "--smoke"));
+            bool smoke = args.Length == 1 && args[0] == "--smoke";
+            if (!smoke) {
+                string folder = Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"), "LearnForge");
+                string receipt = Path.Combine(folder, "runtime-terms-v1.accepted");
+                try {
+                    if (!File.Exists(receipt)) {
+                        string terms = File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,
+                            "notices", "RuntimeTerms.txt"));
+                        if (MessageBox.Show(terms, "LearnForge 第三方條款", MessageBoxButtons.YesNo,
+                            MessageBoxIcon.Information, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return 0;
+                        Directory.CreateDirectory(folder);
+                        File.WriteAllText(receipt, DateTime.UtcNow.ToString("o"));
+                    }
+                } catch (IOException) { MessageBox.Show("無法讀寫條款，請確認檔案完整及資料夾權限。"); return 1; }
+                  catch (UnauthorizedAccessException) { MessageBox.Show("無法存取條款或設定檔。"); return 1; }
+            }
+            Application.Run(new Desktop(smoke));
             return Environment.ExitCode;
         }
     }
@@ -64,8 +80,8 @@ sealed class Desktop : Form {
 
     void RefreshModels(ToolStripMenuItem models) {
         models.DropDownItems.Clear();
-        foreach (string key in new [] {"e5", "whisper", "engine"}) {
-            string label = key == "e5" ? "E5 語意搜尋" : key == "engine" ? "轉錄引擎（PyPI）" : "Whisper 模型";
+        foreach (string key in new [] {"numpy", "e5", "whisper", "engine"}) {
+            string label = key == "numpy" ? "共用運算元件（NumPy）" : key == "e5" ? "E5 語意搜尋" : key == "engine" ? "轉錄引擎（PyPI）" : "Whisper 模型";
             bool present = Directory.Exists(Path.Combine(state, key));
             models.DropDownItems.Add((present ? "移除 " : "下載 ") + label, null,
                 async delegate { await Manage(key, present); if (!closing) RefreshModels(models); });
@@ -87,9 +103,10 @@ sealed class Desktop : Form {
 
     async Task Manage(string key, bool remove) {
         string prompt = remove ? "移除元件將關閉程式。請先儲存工作。繼續嗎？" :
-            key == "engine" ? "從 PyPI 下載並執行第三方轉錄元件（含 PyAV、FFmpeg、CTranslate2）。須另裝 Whisper 模型。確認下載並校驗後啟用？" :
+            key == "numpy" ? "從 PyPI 下載 NumPy 執行元件，供 E5 與轉錄共用。確認校驗後啟用？" :
+            key == "engine" ? "從 PyPI 下載並執行第三方轉錄元件（含 PyAV、FFmpeg、CTranslate2）。須另裝 Whisper 模型及共用運算元件。確認下載並校驗後啟用？" :
             "從 Hugging Face 下載約 500 MB，校驗成功後安裝。" +
-            (key == "whisper" ? "轉錄還需要另裝轉錄引擎。" : "") + "繼續嗎？";
+            (key == "whisper" ? "轉錄還需要另裝轉錄引擎及共用運算元件。" : "E5 還需共用運算元件。") + "繼續嗎？";
         if (MessageBox.Show(prompt, "模型管理", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         bar.Enabled = false;
         busy = true;

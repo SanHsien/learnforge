@@ -45,7 +45,7 @@ def build():
     run(sys.executable, '-m', 'pip', 'install', '--no-compile', '--only-binary=:all:', '--require-hashes',
         '--no-deps', '--target', APP / 'libraries', '-r', WIN / 'requirements.txt')
     # Exclude pip-generated local launchers and example ONNX models.
-    for name in ('bin/f2py.exe', 'bin/numpy-config.exe', 'bin/onnxruntime_test.exe',
+    for name in ('bin/onnxruntime_test.exe',
                  'onnxruntime/datasets/logreg_iris.onnx', 'onnxruntime/datasets/mul_1.onnx',
                  'onnxruntime/datasets/sigmoid.onnx'):
         (APP / 'libraries' / name).unlink(missing_ok=True)
@@ -60,7 +60,7 @@ def build():
         shutil.copy(ROOT / 'tools' / (name + '.py'), APP / 'tools')
     for name in ['desktop.py', 'models.json', 'engine.json', 'desktop_worker.py']:
         shutil.copy(WIN / name, APP / 'tools')
-    run(runtime / 'python.exe', '-B', '-c', 'import desktop,local_server,onnxruntime,tokenizers,numpy')
+    run(runtime / 'python.exe', '-B', '-c', 'import desktop,local_server,tokenizers')
     compile_host()
 
 

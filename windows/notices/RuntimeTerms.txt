@@ -1,0 +1,7 @@
+以下限制僅適用於內嵌 Python 所含的 Microsoft 可散布程式碼。
+
+使用或再散布時，您同意保留原有著作權、商標與專利聲明，不以 Microsoft 商標命名或暗示其背書；僅為 Microsoft 作業系統、執行階段技術或應用平台散布，且不得納入惡意、欺騙或違法程式。再散布時，須要求後續散布者與外部使用者同意至少同等保護的條款。
+
+英文原文見安裝目錄 runtime/LICENSE.txt 的 Additional Conditions for this Windows binary build。各元件另依其授權使用，詳見 notices/ThirdParty.txt。
+
+是否同意以上條款？選「否」將結束程式。

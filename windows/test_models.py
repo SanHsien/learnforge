@@ -42,7 +42,8 @@ class ModelTests(unittest.TestCase):
                 desktop.extract_engine(self.root, target)
 
     def test_block_unreviewed_components(self):
-        for name, error in [('libx264.dll', 'Optional runtime'), ('demo.whl', 'Optional runtime'),
+        for name, error in [('msvcp140-example.dll', 'Optional runtime'),
+                            ('libx264.dll', 'Optional runtime'), ('demo.whl', 'Optional runtime'),
                             ('unknown.dll', 'Review changed native')]:
             file = self.root / name
             file.touch()

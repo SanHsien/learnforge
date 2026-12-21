@@ -578,7 +578,7 @@ $('semanticForm').addEventListener('submit', async event => {
       body: JSON.stringify({query, material})
     });
     if (response.status === 503 && document.body.hasAttribute('data-desktop')) {
-      throw new Error('請從上方「模型管理」下載 E5 語意搜尋並重啟。若已安裝仍無法搜尋，請移除後重新下載。');
+      throw new Error('請從上方「模型管理」下載共用運算元件（NumPy）與 E5 語意搜尋並重啟。若已安裝仍無法搜尋，請移除後重新下載。');
     }
     if (!response.ok) throw new Error(response.status === 503 ? '本機語意模型未啟用或推論失敗。' : '語意搜尋失敗。');
     const {results} = await response.json();

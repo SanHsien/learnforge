@@ -20,13 +20,16 @@ python -X utf8 windows/accept.py
 
 ## 隨附元件
 
-0.1.3 的 `inventory.py` 比對 6 個固定版本的 Python 套件及其聲明，產生 `Python-packages.csv`。打包與解壓驗收均比對 [native.json](native.json) 的 86 個第三方原生與 WASM 檔案。升級相依項時先查來源、版本與授權，再更新雜湊。禁止直接以建置結果覆蓋基準。
+0.1.4 的 `inventory.py` 核對 5 個固定版本的 Python 套件、聲明及 [44 個原生與 WASM 檔案](native.json)，產生 `Python-packages.csv`。此審查限於本版原樣成品。更換版本、鏡像代管、預裝模型或另行打包時，須重新審查後才更新基準。
 
 - 內嵌 Python、WebView2 SDK、ONNX Runtime、Mammoth、PDF.js 與 OCR 的授權位置見 [ThirdParty.txt](notices/ThirdParty.txt)。依 [Apache 2.0 第 4 節](https://www.apache.org/licenses/LICENSE-2.0#redistribution) 標出 Tesseract.js 修改，JSZip 選用 MIT。WebView2 Runtime 由系統提供。
 - 舊版 PyAV 的 FFmpeg 回報 LGPL v3+，但組態啟用了 x264、x265，且實際包含相關 DLL。[FFmpeg 授權說明](https://ffmpeg.org/legal.html) 將 libx264 列為 GPL 元件。CTranslate2 另含 NVIDIA cuDNN、Intel OpenMP。未據此推定整包可再散布，已將這些檔案排除於兩種成品。
 - [E5](https://huggingface.co/intfloat/multilingual-e5-small) 和 [Whisper](https://huggingface.co/Systran/faster-whisper-small) 模型卡均標示 MIT。由使用者選擇後直接向來源下載，模型見 [models.json](models.json)，18 個轉錄套件見 [engine.json](engine.json)。請勿把使用者下載目錄加入成品。
 
-雜湊只用來偵測變更。正式發布前仍需逐項確認 Microsoft 執行階段與原生庫的再散布條款、瀏覽器合併檔所含間接依賴的聲明，以及選用下載流程適用的授權義務。
+- [Python 授權](https://docs.python.org/3.14/license.html)及內嵌版 `runtime/LICENSE.txt` 的 Windows 附加條件均隨附。保留原有聲明，首次啟動要求同意[相同限制](notices/RuntimeTerms.txt)，再散布者也需向下游傳達。依 [Microsoft 再散布說明](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170)，不假設具備另行散布 VC++ DLL 的資格。NumPy 連同其改名的 MSVCP DLL 改由使用者直接下載，禁止加入封裝。
+- WebView2 SDK 依該版本隨附 BSD 條款保留 LICENSE、NOTICE，不宣稱 Microsoft 背書。ONNX Runtime、protobuf、flatbuffers、packaging、tokenizers 保留各自授權及 ONNX 第三方聲明。Inno Setup 保留原本署名和網址。
+- [瀏覽器聲明](notices/Browser.txt)涵蓋依鎖檔解析的 32 個套件，排除 Node 專用下載及安裝腳本。更新後執行 `npm ci`、`node windows/browser-notices.mjs --write`，人工比對合併檔內嵌聲明，CI 會檢查差異。
+- 選用元件僅依使用者確認向原站取得，保留原始 wheel 和授權檔。此結論不涵蓋代管、重新轉發、第三方服務使用權或個別地區的編解碼專利。
 
 ## 交付
 

@@ -16,9 +16,9 @@ def inventory(app):
     native = {}
     for path in app.rglob('*'):
         name = path.name.lower()
-        if (name in {'deps', 'av', 'av.libs', 'faster_whisper', 'ctranslate2'} or
+        if (name in {'numpy', 'numpy.libs', 'deps', 'av', 'av.libs', 'faster_whisper', 'ctranslate2'} or
                 name.endswith(('.whl', '.onnx')) or
-                name.startswith(('avcodec-', 'avformat-', 'libx264', 'libx265', 'cudnn', 'libiomp5'))):
+                name.startswith(('msvcp', 'avcodec-', 'avformat-', 'libx264', 'libx265', 'cudnn', 'libiomp5'))):
             raise ValueError('Optional runtime must not ship: ' + name)
         if path.is_file() and path.suffix.lower() in {'.dll', '.pyd', '.wasm', '.exe', '.lib', '.so', '.dylib'}:
             relative = path.relative_to(app).as_posix()
@@ -49,6 +49,7 @@ def inventory(app):
     if expected:
         raise ValueError('Missing packages: ' + ', '.join(expected))
     for name in ('libraries/onnxruntime/ThirdPartyNotices.txt', 'notices/ThirdParty.txt',
+                 'notices/RuntimeTerms.txt', 'notices/Browser.txt',
                  'vendor/ocr/tesseract.min.js.LICENSE.txt', 'vendor/ocr/worker.min.js.LICENSE.txt',
                  'LICENSE.txt', 'NOTICE.txt', 'runtime/LICENSE.txt',
                  'vendor/mammoth-LICENSE.txt', 'vendor/pdfjs-LICENSE.txt',

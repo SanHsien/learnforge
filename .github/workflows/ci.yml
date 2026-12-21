@@ -76,6 +76,8 @@ jobs:
         run: npm ci
       - name: Test learner and subject isolation
         run: npm test
+      - name: Check browser dependency notices
+        run: node windows/browser-notices.mjs
       - name: JavaScript syntax
         run: |
           for file in src/*.js server/*.js tests/*.js; do node --check "$file"; done
