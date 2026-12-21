@@ -15,17 +15,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows-cleanup:
+  windows-desktop:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Windows Job Objects, private storage and cleanup
-        working-directory: tools
-        run: python -X utf8 -m unittest -v test_local_server test_windows_storage test_boot_cleanup
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+          architecture: x64
+      - name: Install Windows test tools
+        run: |
+          python -m pip install --only-binary=:all: playwright==1.65.2 pillow==13.0.0 av==19.1.0 numpy==2.5.5
+          python -m playwright install chromium
+      - name: Windows storage, Job Objects, media and evaluation tests
+        run: python -X utf8 -m unittest discover -s tools -p "test_*.py" -v
+      - name: Check synthetic tutor consent and scope
+        run: python -X utf8 tools/tutor_browser_smoke.py --chromium
+      - name: Build Windows x64 desktop
+        run: python -X utf8 windows/build.py
+      - name: Package setup, portable ZIP and guides
+        run: python -X utf8 windows/package.py
+      - name: Check Windows setup, reinstall, WebView2 and uninstall
+        run: python -X utf8 windows/accept.py
+      - name: Save verified desktop artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: LearnForge-Windows-x64-${{ github.sha }}
+          path: dist/release/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   test:
     runs-on: ubuntu-latest
@@ -134,20 +157,5 @@ jobs:
         env:
           LEARNFORGE_TEST_PG_BASE: learnforge_ci
         run: bash server/test-vault-lifecycle.sh
-      - name: Check tutor rating evidence
-        run: python3 -m unittest discover -s tools -p test_score_tutor.py
-      - name: Check synthetic tutor consent and scope in Chromium
-        run: timeout 120 "$LEARNFORGE_TEST_BROWSER_PYTHON" tools/tutor_browser_smoke.py --chromium
       - name: Restore isolated Vault Raft storage
         run: timeout 300 bash server/test-vault-storage-restore.sh
-      - name: Install pinned media decoding dependencies
-        run: |
-          python3 -m venv "$RUNNER_TEMP/media-venv"
-          "$RUNNER_TEMP/media-venv/bin/python" -m pip install --only-binary=:all: av==16.1.0 numpy==2.5.5
-          "$RUNNER_TEMP/media-venv/bin/python" -c 'import av, numpy; print(av.__version__, numpy.__version__)'
-      - name: Linux delegated cgroup v2 and transcription tests
-        run: |
-          sudo systemd-run --scope --property=Delegate=yes \
-            --working-directory="$GITHUB_WORKSPACE" \
-            --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
-            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh"
