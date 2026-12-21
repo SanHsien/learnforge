@@ -22,7 +22,10 @@ sealed class Desktop : Form {
     static int Main(string[] args) {
         bool first;
         using (var mutex = new Mutex(true, @"Local\LearnForge.Desktop", out first)) {
-            if (!first) return 2;
+            if (!first) {
+                if (args.Length == 0) MessageBox.Show("LearnForge 已開啟，請從工作列切換到原視窗。");
+                return 2;
+            }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new Desktop(args.Length == 1 && args[0] == "--smoke"));
@@ -54,14 +57,19 @@ sealed class Desktop : Form {
         });
         var models = new ToolStripMenuItem("模型管理");
         bar.Items.Add(models);
+        RefreshModels(models);
+        bar.Enabled = false;
+        Shown += async delegate { await Start(); };
+    }
+
+    void RefreshModels(ToolStripMenuItem models) {
+        models.DropDownItems.Clear();
         foreach (string key in new [] {"e5", "whisper"}) {
             string label = key == "e5" ? "E5 語意搜尋" : "Whisper 轉錄";
             bool present = Directory.Exists(Path.Combine(state, key));
             models.DropDownItems.Add((present ? "移除 " : "下載 ") + label, null,
-                async delegate { await Manage(key, present); });
+                async delegate { await Manage(key, present); if (!closing) RefreshModels(models); });
         }
-        bar.Enabled = false;
-        Shown += async delegate { await Start(); };
     }
 
     void Guide(string name) {
@@ -153,7 +161,7 @@ sealed class Desktop : Form {
             } catch (Exception) { Environment.ExitCode = 1; }
             Close();
         } else if (!File.Exists(Path.Combine(state, "intro.seen"))) {
-            MessageBox.Show("① 新增家人與科目。\n② 貼上教材並儲存。\n③ 建立題目並記錄作答。\n\n範例教材：水在一大氣壓下約 100°C 沸騰。\n試問：高山上水的沸點會怎樣改變？\n\n請定期匯出加密備份。上方選單可開啟圖文教學。", "歡迎使用 LearnForge");
+            MessageBox.Show("① 新增並選取家人與科目。\n② 點上方「載入範例教材」，再按「儲存教材」。\n③ 建立題目並記錄作答。\n\n範例教材：水在一大氣壓下約 100°C 沸騰。\n試問：高山上水的沸點會怎樣改變？\n\n請定期匯出加密備份。上方選單可開啟圖文教學。", "歡迎使用 LearnForge");
             try { File.WriteAllText(Path.Combine(state, "intro.seen"), "1"); }
             catch (IOException) { MessageBox.Show("無法保存導覽狀態。"); }
         }

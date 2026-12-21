@@ -439,9 +439,12 @@ const transcriptionButton = document.createElement('button');
 transcriptionButton.id = 'runTranscription';
 transcriptionButton.type = 'button';
 transcriptionButton.className = 'button secondary';
-transcriptionButton.textContent = '本機一鍵轉錄（需啟動本機服務）';
+const desktopMode = document.body.hasAttribute('data-desktop');
+transcriptionButton.textContent = desktopMode ? '本機一鍵轉錄' : '本機一鍵轉錄（需啟動本機服務）';
 $('mediaPanel').append(transcriptionButton);
-$('mediaPanel').querySelector('p').textContent = '影音僅供本次播放，不永久保存原始檔。啟動本機 Python 服務後可按「本機一鍵轉錄」；完成後請校對再儲存。';
+$('mediaPanel').querySelector('p').textContent = desktopMode
+  ? '請從上方「模型管理」下載 Whisper 並重啟，再按「本機一鍵轉錄」。影音僅暫時播放，請校對後儲存。'
+  : '影音僅供本次播放，不永久保存原始檔。啟動本機 Python 服務後可按「本機一鍵轉錄」；完成後請校對再儲存。';
 
 $('runTranscription').addEventListener('click', () => safe(async () => {
   if (activeTranscription) return;
@@ -460,7 +463,7 @@ $('runTranscription').addEventListener('click', () => safe(async () => {
   notify('正在本機轉錄影音；切換學習空間會取消任務。');
   try {
     const session = await fetch('/api/session', {signal: controller.signal});
-    if (!session.ok) throw new Error('請改用 python tools/local_server.py 啟動本機轉錄網站');
+    if (!session.ok) throw new Error(desktopMode ? '本機服務無法連線，請重新啟動 LearnForge。' : '請改用 python tools/local_server.py 啟動本機轉錄網站');
     token = (await session.json()).token;
     controller.signal.throwIfAborted();
     const response = await fetch('/api/transcribe', {
@@ -574,6 +577,9 @@ $('semanticForm').addEventListener('submit', async event => {
       headers: {'Content-Type': 'application/json', 'X-Local-Token': token},
       body: JSON.stringify({query, material})
     });
+    if (response.status === 503 && document.body.hasAttribute('data-desktop')) {
+      throw new Error('請從上方「模型管理」下載 E5 語意搜尋並重啟。若已安裝仍無法搜尋，請移除後重新下載。');
+    }
     if (!response.ok) throw new Error(response.status === 503 ? '本機語意模型未啟用或推論失敗。' : '語意搜尋失敗。');
     const {results} = await response.json();
     if (!current()) return;
@@ -1300,7 +1306,11 @@ async function initializeWorkspace() {
       panel.inert = true;
     }
     $('accountStatus').textContent = '本機離線工作區';
-    $('accountCloud').hidden = false;
+    if (document.body.hasAttribute('data-desktop')) {
+      document.querySelector('.account-bar').hidden = true;
+    } else {
+      $('accountCloud').hidden = false;
+    }
     workspace.hidden = false;
     workspace.inert = false;
     await refreshLearners('');

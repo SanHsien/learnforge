@@ -17,7 +17,10 @@ def guides():
         page.goto((WIN / 'guide.html').as_uri())
         page.emulate_media(media='print')
         page.evaluate('document.fonts.ready')
-        for name, pages in [('Manual', '1-4'), ('Quickstart', '1')]:
+        if page.locator('section').count() != 4 or page.locator('section').evaluate_all(
+                'sections => sections.some(section => section.offsetHeight > 297 * 96 / 25.4)'):
+            raise RuntimeError('Manual sections must each fit one A4 page')
+        for name, pages in [('Manual', ''), ('Quickstart', '1')]:
             page.pdf(path=APP / (name + '.pdf'), prefer_css_page_size=True,
                      page_ranges=pages, print_background=True)
             shutil.copy(APP / (name + '.pdf'), OUT / (name + '.pdf'))

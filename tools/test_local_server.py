@@ -20,6 +20,24 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows desktop lifetime pipe')
+    def test_worker_cannot_inherit_desktop_lifetime_pipe(self):
+        host_code = """
+import sys
+from local_server import launch_worker, close_worker_job
+worker = launch_worker([sys.executable, '-c', 'import sys; assert sys.stdin.buffer.read() == b""'])
+try:
+    worker.communicate(timeout=8)
+    if worker.returncode:
+        raise SystemExit(worker.returncode)
+finally:
+    close_worker_job(worker)
+"""
+        # Keep the launcher's pipe open until the child finishes.
+        with subprocess.Popen([sys.executable, '-c', host_code], cwd=Path(__file__).parent,
+                              stdin=subprocess.PIPE) as host:
+            self.assertEqual(host.wait(timeout=20), 0)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows Job startup')
     def test_failed_job_close_still_reaps_suspended_child(self):
         with patch('local_server.subprocess.Popen') as spawn, \

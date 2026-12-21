@@ -47,6 +47,9 @@ def build():
     for name in subprocess.check_output(['git','ls-files','src','vendor','index.html','styles.css'], cwd=ROOT, text=True).splitlines():
         (APP / name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / name, APP / name)
+    index = APP / 'index.html'
+    html = index.read_text(encoding='utf8').replace('<body>', '<body data-desktop>')
+    index.write_text(html, encoding='utf8')
     (APP / 'tools').mkdir()
     for name in 'boot_cleanup windows_storage windows_job temp_cleanup transcribe_local semantic_search tutor_provider local_server'.split():
         shutil.copy(ROOT / 'tools' / (name + '.py'), APP / 'tools')

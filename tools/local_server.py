@@ -140,7 +140,9 @@ def launch_worker(command):
     flags = (subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000004) if os.name == 'nt' else 0  # CREATE_SUSPENDED
     # POSIX descendants must not keep the server waiting on an inherited pipe.
     stderr = subprocess.DEVNULL if os.name == 'posix' else subprocess.PIPE
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=stderr,
+    # The desktop lifetime monitor blocks on stdin. Sharing that pipe with
+    # the Windows worker can block Python startup before it reads the script.
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=stderr,
                                creationflags=flags, start_new_session=os.name == 'posix')
     if os.name == 'nt' and hasattr(process, '_handle'):
         try:

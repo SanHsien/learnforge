@@ -1,10 +1,10 @@
 {
   "name": "learnforge",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test",
+    "test": "node --test \"tests/**/*.test.js\"",
     "serve": "python tools/local_server.py",
     "serve:auth": "node server/start-auth.js"
   },
