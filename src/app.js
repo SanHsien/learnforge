@@ -739,7 +739,13 @@ $('sendTutor').addEventListener('click', async () => {
     const response = await fetch('/api/tutor', {method: 'POST', signal: controller.signal,
       headers: {'Content-Type': 'application/json', 'X-Local-Token': token},
       body: JSON.stringify({provider: tutorProviderIds[preview.provider], prompt: preview.prompt, consent: true})});
-    if (!response.ok) throw new Error('家教 API 無法完成本次請求。');
+    if (!response.ok) {
+      if (response.status === 502 && (await response.json()).error === 'tutor_truncated') {
+        if (current()) $('tutorStatus').textContent = '回覆達長度上限，未加入對話。請拆成較小的問題再送出。';
+        return;
+      }
+      throw new Error('家教 API 無法完成本次請求。');
+    }
     const {answer} = await response.json();
     if (!current()) return;
     tutorHistory = [...tutorHistory, {question: preview.question, answer}].slice(-4);

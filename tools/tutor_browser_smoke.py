@@ -109,7 +109,7 @@ def run():
                 if request.full_url == "https://api.openai.com/v1/chat/completions":
                     provider = "openai"
                     assert request.get_header("Authorization") == "Bearer synthetic-OPENAI"
-                    assert body == expected | {"max_completion_tokens": 1024}
+                    assert body == expected | {"max_completion_tokens": 4096}
                 else:
                     provider = "anthropic"
                     assert request.full_url == "https://api.anthropic.com/v1/messages"
@@ -124,6 +124,8 @@ def run():
                 "openai": {"choices": [{"message": {"content": text}}]},
                 "anthropic": {"content": [{"type": "text", "text": text}]},
             }
+            if provider == "openai" and "Synthetic truncated reply" in prompt:
+                response[provider]["choices"][0]["finish_reason"] = "length"
             return io.BytesIO(json.dumps(response[provider]).encode())
 
         try:
@@ -169,6 +171,14 @@ def run():
                         expect(page.locator("#tutorConsent")).to_be_enabled()
                         expect(page.locator("#sendTutor")).to_be_disabled()
                         return page.locator("#tutorPreview").input_value()
+                    truncated = preview("ChatGPT", "Synthetic truncated reply")
+                    page.locator("#tutorConsent").check()
+                    page.locator("#sendTutor").click()
+                    expect(page.locator("#tutorStatus")).to_contain_text("回覆達長度上限")
+                    expect(page.locator("#tutorAnswer")).to_be_empty()
+                    expect(page.locator("#tutorHistoryConsent")).to_be_disabled()
+                    assert calls == [("openai", truncated)]
+                    calls.clear()
                     for label, provider in [("ChatGPT", "openai"), ("Claude", "anthropic"), ("Gemini", "google")]:
                         prompt = preview(label, "Synthetic question")
                         assert "Synthetic A" not in prompt and "Physics saved material" not in prompt

@@ -393,7 +393,7 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json(200, {'results': results})
 
     def _tutor(self):
-        from tutor_provider import configured_providers, request_tutor, TutorError, MAX_PROMPT
+        from tutor_provider import configured_providers, request_tutor, TutorError, TutorTruncated, MAX_PROMPT
         if not self._authorized():
             return self._json(403, {'error': 'Unauthorized'})
         if self.headers.get_content_type() != 'application/json':
@@ -434,6 +434,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(409, {'error': 'Tutor request already running'})
         try:
             answer = request_tutor(provider, prompt, env=env)
+        except TutorTruncated:
+            return self._json(502, {'error': 'tutor_truncated'})
         except TutorError:
             return self._json(502, {'error': 'Tutor provider request failed'})
         finally:

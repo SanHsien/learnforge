@@ -105,6 +105,7 @@ class SettingsTests(unittest.TestCase):
         for provider in settings.PROVIDERS:
             with patch.object(settings, 'request_tutor', return_value='OK') as call:
                 self.assertEqual(settings.command('test', [provider, 'demo', 'synthetic']), 'connected')
+                self.assertTrue(call.call_args.kwargs["probe"])
                 self.assertEqual(call.call_args.args, (provider, 'Reply only with OK.'))
                 self.assertEqual(settings.configured_providers(call.call_args.kwargs['env']), [provider])
                 self.assertFalse(self.path.exists())

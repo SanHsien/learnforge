@@ -73,7 +73,7 @@ def command(action, fields):
         return discover(provider, key)
     env = environment(provider, model, key)
     if action == 'test':
-        request_tutor(provider, 'Reply only with OK.', env=env)
+        request_tutor(provider, 'Reply only with OK.', env=env, probe=True)
         return 'connected'
     encrypted = protect('\n'.join((provider, model, key)).encode('ascii'))
     FILE.parent.mkdir(parents=True, exist_ok=True)

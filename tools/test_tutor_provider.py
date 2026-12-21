@@ -41,6 +41,17 @@ class TutorProviderTests(unittest.TestCase):
         with self.assertRaisesRegex(TutorError, "request failed"):
             request_tutor("openai", "question", env=self.env, opener=opener)
 
+    def test_truncated_answers_and_probe_budget(self):
+        from tutor_provider import TutorTruncated
+        for probe, budget in [(True, 1024), (False, 4096)]:
+            opener = Mock()
+            payload = {"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]}
+            opener.open.return_value = io.BytesIO(json.dumps(payload).encode())
+            with self.assertRaises(TutorTruncated):
+                request_tutor("openai", "question", env=self.env, opener=opener, probe=probe)
+            opener.open.assert_called_once()
+            self.assertEqual(json.loads(opener.open.call_args.args[0].data)["max_completion_tokens"], budget)
+
     def test_interrupted_response_is_a_controlled_provider_error(self):
         from http.client import IncompleteRead
         opener = Mock()

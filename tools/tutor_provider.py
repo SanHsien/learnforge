@@ -20,6 +20,10 @@ class TutorError(Exception):
     pass
 
 
+class TutorTruncated(TutorError):
+    pass
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -36,7 +40,7 @@ def configured_providers(env=None):
     ]
 
 
-def request_tutor(provider, prompt, *, env=None, opener=None):
+def request_tutor(provider, prompt, *, env=None, opener=None, probe=False):
     env = os.environ if env is None else env
     if provider not in configured_providers(env):
         raise TutorError("Tutor provider is unavailable.")
@@ -48,7 +52,7 @@ def request_tutor(provider, prompt, *, env=None, opener=None):
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if provider == "openai":
         headers["Authorization"] = "Bearer " + key
-        body = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_completion_tokens": 1024}
+        body = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_completion_tokens": 1024 if probe else 4096}
     elif provider == "anthropic":
         headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
         body = {"model": model, "max_tokens": 1024, "messages": [{"role": "user", "content": prompt}]}
@@ -65,7 +69,10 @@ def request_tutor(provider, prompt, *, env=None, opener=None):
             raise ValueError("oversize")
         data = json.loads(raw)
         if provider == "openai":
-            answer = data["choices"][0]["message"]["content"]
+            choice = data["choices"][0]
+            if choice.get("finish_reason") == "length":
+                raise TutorTruncated("Tutor answer incomplete.")
+            answer = choice["message"]["content"]
         elif provider == "anthropic":
             answer = "\n".join(block["text"] for block in data["content"] if block.get("type") == "text")
         else:

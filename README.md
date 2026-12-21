@@ -4,7 +4,7 @@
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版 0.1.7
+## 安裝 Windows 桌面測試版 0.1.8
 
 從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
 
@@ -60,6 +60,8 @@ OCR 與轉錄結果都需人工校對。影音轉錄只有部分平台及品質�
 3. 按「測試連線」並確認。只送出 `Reply only with OK.`，可能收費。測試不會儲存設定。若失敗，檢查網路、金鑰、模型權限及額度。
 4. 按「儲存並啟用」。在家教區選同一平台，重新產生預覽、確認內容後送出。無須重啟。只改模型時可留空金鑰，換平台須重填。
 5. 「停用並刪除金鑰」會刪除本機設定。已送出的請求無法撤回，若需撤銷金鑰，請到供應商控制台操作。
+
+OpenAI 家教每次最多使用 4,096 個生成 token（含推理），連線測試上限為 1,024。較長解答可能增加費用。若達上限而中斷，程式不會保存片段或自動重送，請拆題再問。
 
 清單來自 [OpenAI](https://platform.openai.com/docs/api-reference/models/list)、[Claude](https://platform.claude.com/docs/en/api/models/list) 或 [Gemini](https://ai.google.dev/api/models)。Gemini 只列出支援 `generateContent` 的模型。平台列出的模型未必支援家教對話，建議先測試再儲存。
 
