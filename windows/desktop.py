@@ -115,9 +115,11 @@ def serve(numeric):
 
 def serve_local(storage, search, whisper, runtime, numeric):
     from local_server import LocalServer, Handler
+    from tutor_settings import current
     from semantic_search import LocalEmbedder
     with LocalServer(('127.0.0.1', 4173), Handler, str(whisper) if whisper else None,
                      storage=storage, semantic_embedder=LocalEmbedder(search) if search else None) as server:
+        server.tutor_config = current
         server.transcription_lib = (runtime, numeric) if whisper else None
 
         def monitor():

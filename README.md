@@ -4,7 +4,7 @@
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版 0.1.4
+## 安裝 Windows 桌面測試版 0.1.5
 
 從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
 
@@ -51,7 +51,18 @@ OCR 與轉錄結果都需人工校對。影音轉錄只有部分平台及品質�
 
 **AI 家教**可手動複製指令，或由本機服務呼叫 API。預設不含姓名、教材或作答。選擇要分享的教材、作答、診斷或最近四輪問答後，逐次預覽全文並同意。對話暫存於頁面，重新載入即清除。API 指令上限 24,000 字元，第三方可能收費及保留資料，送出後無法撤回。
 
-直接呼叫時，在啟動服務前設定 `LEARNFORGE_TUTOR_ENABLED=1` 與一組伺服器環境變數。憑證不得放進前端、Git 或備份。
+### Windows 桌面版設定 AI 家教
+
+1. 點上方「AI 家教設定」，選 ChatGPT、Claude 或 Gemini，從供應商的 API 控制台貼上模型 ID 與 API Key。
+2. 按「測試連線」並確認。只送出 `Reply only with OK.`，可能收費。測試不會儲存設定。若失敗，檢查網路、金鑰、模型權限及額度。
+3. 按「儲存並啟用」。在家教區選同一平台，重新產生預覽、確認內容後送出。無須重啟。只改模型時可留空金鑰，換平台須重填。
+4. 「停用並刪除金鑰」會刪除本機設定。已送出的請求無法撤回，若需撤銷金鑰，請到供應商控制台操作。
+
+安裝版與免安裝版共用一組設定。桌面版以 [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) 加密保管，金鑰不進網頁或學習備份。同一 Windows 帳戶的其他使用者仍能使用或更改設定。解除安裝會保留設定，移交電腦前請先停用並刪除金鑰。
+
+### 自行啟動 Python 服務
+
+僅命令列版使用下列環境變數，桌面版請改用上方設定。在啟動服務前設定 `LEARNFORGE_TUTOR_ENABLED=1` 與一組伺服器環境變數。憑證不得放進前端、Git 或備份。
 
 | 平台 | 金鑰與模型 |
 | --- | --- |

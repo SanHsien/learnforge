@@ -38,6 +38,7 @@ jobs:
       - name: Check model installation and restore encrypted backups
         run: |
           python -X utf8 windows/test_models.py
+          python -X utf8 windows/test_tutor_settings.py
           python -X utf8 tools/encrypted_backup_browser_smoke.py
       - name: Build Windows x64 desktop
         run: python -X utf8 windows/build.py

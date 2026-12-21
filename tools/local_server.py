@@ -417,8 +417,10 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.loads(payload.decode('utf-8'))
             if not isinstance(body, dict):
                 raise ValueError
+            load_config = getattr(self.server, 'tutor_config', None)
+            env = load_config() if load_config else None
             if body == {'action': 'providers'}:
-                return self._json(200, {'providers': configured_providers()})
+                return self._json(200, {'providers': configured_providers(env)})
             if set(body) != {'provider', 'prompt', 'consent'} or body['consent'] is not True:
                 raise ValueError
             provider, prompt = body['provider'], body['prompt']
@@ -426,12 +428,12 @@ class Handler(SimpleHTTPRequestHandler):
                 raise ValueError
         except (ValueError, TypeError, OSError):
             return self._json(400, {'error': 'Invalid tutor request or missing consent'})
-        if provider not in configured_providers():
+        if provider not in configured_providers(env):
             return self._json(503, {'error': 'Tutor provider unavailable'})
         if not self.server.tutor_lock.acquire(blocking=False):
             return self._json(409, {'error': 'Tutor request already running'})
         try:
-            answer = request_tutor(provider, prompt)
+            answer = request_tutor(provider, prompt, env=env)
         except TutorError:
             return self._json(502, {'error': 'Tutor provider request failed'})
         finally:

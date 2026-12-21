@@ -9,6 +9,7 @@
 ~~~powershell
 python -m pip install playwright==1.65.2
 python -X utf8 windows/test_models.py
+python -X utf8 windows/test_tutor_settings.py
 python -X utf8 windows/build.py
 python -X utf8 windows/package.py
 python -X utf8 windows/accept.py

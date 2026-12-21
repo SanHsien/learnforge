@@ -73,6 +73,9 @@ sealed class Desktop : Form {
         });
         var models = new ToolStripMenuItem("模型管理");
         bar.Items.Add(models);
+        bar.Items.Add("AI 家教設定", null, delegate {
+            using (var settings = new TutorSettings(args => Python(args, true))) settings.ShowDialog(this);
+        });
         RefreshModels(models);
         bar.Enabled = false;
         Shown += async delegate { await Start(); };
@@ -93,9 +96,9 @@ sealed class Desktop : Form {
         catch { MessageBox.Show("請安裝 PDF 閱讀器，或從安裝目錄開啟手冊。"); }
     }
 
-    Process Python(string args) {
+    Process Python(string args, bool settings = false) {
         return Process.Start(new ProcessStartInfo(Path.Combine(root, @"runtime\python.exe"),
-            @"-B tools\desktop.py " + args) {
+            @"-B tools\" + (settings ? "" : "desktop.py ") + args) {
             WorkingDirectory = root, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true
         });

@@ -693,7 +693,9 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   if (generation !== tutorPreviewGeneration || owner !== learnerId || course !== subjectId) return;
   const fits = Array.from(prompt).length <= 24000;
   tutorPreviewScope = {owner, course, provider, prompt, question, apiAvailable: apiAvailable && fits};
-  $('tutorStatus').textContent = apiAvailable ? '本機 API 已啟用，送出將傳至 ' + provider : '此平台的本機 API 未啟用，可自行複製。';
+  $('tutorStatus').textContent = apiAvailable ? '本機 API 已啟用，送出將傳至 ' + provider : (document.body.hasAttribute('data-desktop')
+    ? '請從上方「AI 家教設定」啟用相同平台，再重新產生預覽。也可自行複製。'
+    : '此平台的本機 API 未啟用，可自行複製。');
   if (!fits) $('tutorStatus').textContent = '指令超過 API 長度上限，請縮短提問或取消先前問答；仍可自行複製。';
   $('tutorPreview').value = prompt;
   $('tutorConsent').disabled = false;

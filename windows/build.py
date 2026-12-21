@@ -58,7 +58,7 @@ def build():
     (APP / 'tools').mkdir()
     for name in 'boot_cleanup windows_storage windows_job temp_cleanup transcribe_local semantic_search tutor_provider local_server'.split():
         shutil.copy(ROOT / 'tools' / (name + '.py'), APP / 'tools')
-    for name in ['desktop.py', 'models.json', 'engine.json', 'desktop_worker.py']:
+    for name in ['desktop.py', 'models.json', 'engine.json', 'desktop_worker.py', 'tutor_settings.py']:
         shutil.copy(WIN / name, APP / 'tools')
     run(runtime / 'python.exe', '-B', '-c', 'import desktop,local_server,tokenizers')
     compile_host()
@@ -68,7 +68,7 @@ def compile_host():
     compiler = Path(os.environ['WINDIR']) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     run(compiler, '/nologo', '/target:winexe', '/platform:x64', '/codepage:65001',
         '/out:' + str(APP / 'LearnForge.exe'), '/r:' + str(APP / 'Microsoft.Web.WebView2.Core.dll'),
-        '/r:' + str(APP / 'Microsoft.Web.WebView2.WinForms.dll'), WIN / 'Desktop.cs')
+        '/r:' + str(APP / 'Microsoft.Web.WebView2.WinForms.dll'), WIN / 'Desktop.cs', WIN / 'TutorSettings.cs')
 
 
 if __name__ == '__main__':
