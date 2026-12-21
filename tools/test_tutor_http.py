@@ -35,7 +35,20 @@ class TutorHttpTests(unittest.TestCase):
                     self.assertEqual(post(dict(body, provider='google'))[0], 503)
                     request.assert_not_called()
                     self.assertEqual(post(body), (200, {'answer': 'synthetic answer'}))
-                    request.assert_called_once_with('openai', 'synthetic question')
+                    request.assert_called_once_with('openai', 'synthetic question', env=None)
+                desktop = {'LEARNFORGE_TUTOR_ENABLED': '1', 'OPENAI_API_KEY': 'fixture',
+                           'OPENAI_MODEL': 'test-model'}
+                server.tutor_config = lambda: desktop.copy()
+                with patch.dict('os.environ', desktop), patch(
+                    'tutor_provider.request_tutor', return_value='desktop answer'
+                ) as request:
+                    self.assertEqual(post(body), (200, {'answer': 'desktop answer'}))
+                    request.assert_called_once_with('openai', 'synthetic question', env=desktop)
+                    request.reset_mock()
+                    desktop.clear()
+                    self.assertEqual(post({'action': 'providers'}), (200, {'providers': []}))
+                    self.assertEqual(post(body)[0], 503)
+                    request.assert_not_called()
             finally:
                 server.shutdown()
                 thread.join(timeout=5)
