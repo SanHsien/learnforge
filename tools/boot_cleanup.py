@@ -220,7 +220,11 @@ def register_job(folder):
     info = folder.lstat()
     if not JOB_NAME.fullmatch(folder.name) or not is_private_job_directory(folder, info):
         raise OSError('Unsafe transcription job directory')
-    fd = os.open(folder / '.adaptive-owned', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    if sys.platform == 'win32':
+        from windows_storage import create_private_marker
+        fd = create_private_marker(folder / '.adaptive-owned')
+    else:
+        fd = os.open(folder / '.adaptive-owned', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(ownership_record(folder, info))
         stream.flush()

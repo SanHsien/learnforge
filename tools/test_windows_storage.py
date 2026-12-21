@@ -37,12 +37,16 @@ class WindowsStorageTests(unittest.TestCase):
             self.assertEqual(path.read_text(), 'synthetic')
 
     def test_private_marker_and_hardlink(self):
-        from windows_storage import private_directory, is_private_file
+        from windows_storage import create_private_marker, private_directory, is_private_file
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch) / 'private'
             private_directory(root)
             marker = root / '.adaptive-owned'
-            marker.write_bytes(b'synthetic')
+            with os.fdopen(create_private_marker(marker), 'wb') as stream:
+                stream.write(b'synthetic')
+            with self.assertRaises(FileExistsError):
+                create_private_marker(marker)
+            self.assertEqual(marker.read_bytes(), b'synthetic')
             self.assertTrue(is_private_file(marker))
             outside = Path(scratch) / 'outside'
             outside.write_bytes(b'synthetic')

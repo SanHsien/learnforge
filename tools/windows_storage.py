@@ -107,7 +107,9 @@ def _is_private(path, *, directory):
             ace = c.c_void_p()
             checked(security.GetAce(acl, index, c.byref(ace)))
             header = AceHeader.from_address(ace.value)
-            expected_flags = 3 if directory else 0x10
+            # Legacy markers inherit the private directory ACL. New markers
+            # carry an explicit protected ACL and the actual user's SID.
+            expected_flags = 3 if directory else (0 if control.value & 0x1000 else 0x10)
             if header.type != 0 or header.flags != expected_flags or header.mask != 0x1f01ff:
                 return False
             sid = sid_string(ace.value + c.sizeof(AceHeader))
@@ -117,6 +119,33 @@ def _is_private(path, *, directory):
         after = path.lstat()
         return (seen == allowed and os.path.samestat(info, after)
                 and _valid_type(after, directory))
+    finally:
+        kernel.LocalFree(descriptor)
+
+
+def create_private_marker(path):
+    """Create a new marker independently of the process token's default owner."""
+    import msvcrt
+    user = current_user_sid()
+    principals = dict.fromkeys(('S-1-5-18', 'S-1-5-32-544', user))
+    sddl = f'O:{user}D:P' + ''.join(f'(A;;FA;;;{sid})' for sid in principals)
+    descriptor = c.c_void_p()
+    checked(security.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, c.byref(descriptor), None))
+    try:
+        attrs = SecurityAttributes(c.sizeof(SecurityAttributes), descriptor, False)
+        create = kernel.CreateFileW
+        create.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.POINTER(SecurityAttributes),
+                           w.DWORD, w.DWORD, w.HANDLE]
+        create.restype = w.HANDLE
+        # GENERIC_WRITE, no sharing, CREATE_NEW, FILE_ATTRIBUTE_NORMAL
+        handle = create(str(path), 0x40000000, 0, c.byref(attrs), 1, 0x80, None)
+        if handle == w.HANDLE(-1).value:
+            raise c.WinError(c.get_last_error())
+        try:
+            return msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
+        except BaseException:
+            kernel.CloseHandle(handle)
+            raise
     finally:
         kernel.LocalFree(descriptor)
 
