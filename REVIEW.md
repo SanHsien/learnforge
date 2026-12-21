@@ -1,5 +1,9 @@
 # LearnForge repository review
 
+## 2026-12-21｜Windows 轉錄復原標記
+
+修復提交 `9babdc3`。新增的 [Windows CI](https://github.com/SanHsien/learnforge/actions/runs/50744087930) 發現以預設權限建立的標記無法通過私有檔案檢查。現在建立時明定使用者 SID 與受保護的 ACL，保留原本符合條件的繼承式標記。測試覆蓋拒絕覆寫、硬連結及外部檔案。
+
 ## 2026-12-21｜補齊例行回歸
 
 修復提交 `1a59287`。
