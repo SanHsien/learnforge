@@ -24,5 +24,6 @@ test('local browser assets match installed packages except the documented OCR pa
     assert.ok(read('vendor/' + asset).equals(read('node_modules/' + source)), asset);
   }
   const patched = readFileSync('vendor/ocr/tesseract.min.js', 'utf8');
+  assert.match(patched, /^\/\*! Modified by LearnForge:/);
   for (const option of ['initializationSignal', 'initializationTimeoutMs']) assert.ok(patched.includes(option), option);
 });

@@ -5,6 +5,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import desktop
+from inventory import inventory
+from zipfile import ZipFile
 
 
 class Download(io.BytesIO):
@@ -21,6 +23,32 @@ class ModelTests(unittest.TestCase):
                          patch.object(desktop, 'CATALOG', {'demo': with_file})]:
             override.start()
             self.addCleanup(override.stop)
+
+    def test_optional_engine_integrity(self):
+        wheel = self.root / 'demo.whl'
+        target = self.root / 'runtime'
+        with ZipFile(wheel, 'w') as archive:
+            archive.writestr('demo.py', 'pass')
+        digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+        with patch.object(desktop, 'ENGINE', {wheel.name: [Download.url, digest]}):
+            desktop.extract_engine(self.root, target)
+            self.assertEqual((target / 'demo.py').read_text(), 'pass')
+            wheel.write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'Invalid engine'):
+                desktop.extract_engine(self.root, self.root / 'bad')
+            self.assertFalse((self.root / 'bad').exists())
+            wheel.unlink()
+            with self.assertRaises(FileNotFoundError):
+                desktop.extract_engine(self.root, target)
+
+    def test_block_unreviewed_components(self):
+        for name, error in [('libx264.dll', 'Optional runtime'), ('demo.whl', 'Optional runtime'),
+                            ('unknown.dll', 'Review changed native')]:
+            file = self.root / name
+            file.touch()
+            with self.assertRaisesRegex(ValueError, error):
+                inventory(self.root)
+            file.unlink()
 
     def test_install_repair_and_preserve_unrelated_data(self):
         with patch('urllib.request.urlopen', side_effect=lambda *a, **kw: Download(b'valid')):

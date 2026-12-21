@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 import zipfile
+from inventory import inventory
 
 OUT = Path(__file__).resolve().parents[1] / 'dist' / 'release'
 
@@ -36,6 +37,7 @@ def main():
         portable, installed = profile / '免安裝', profile / '安裝 測試'
         with zipfile.ZipFile(OUT / 'LearnForge-Portable.zip') as archive:
             archive.extractall(portable)
+        inventory(portable)
         check_app(portable, profile)
         print('Portable WebView2 passed', flush=True)
         sentinel = profile / 'LearnForge/acceptance.seeded'

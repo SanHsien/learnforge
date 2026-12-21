@@ -64,8 +64,8 @@ sealed class Desktop : Form {
 
     void RefreshModels(ToolStripMenuItem models) {
         models.DropDownItems.Clear();
-        foreach (string key in new [] {"e5", "whisper"}) {
-            string label = key == "e5" ? "E5 語意搜尋" : "Whisper 轉錄";
+        foreach (string key in new [] {"e5", "whisper", "engine"}) {
+            string label = key == "e5" ? "E5 語意搜尋" : key == "engine" ? "轉錄引擎（PyPI）" : "Whisper 模型";
             bool present = Directory.Exists(Path.Combine(state, key));
             models.DropDownItems.Add((present ? "移除 " : "下載 ") + label, null,
                 async delegate { await Manage(key, present); if (!closing) RefreshModels(models); });
@@ -86,8 +86,10 @@ sealed class Desktop : Form {
     }
 
     async Task Manage(string key, bool remove) {
-        string prompt = remove ? "移除模型將關閉程式。請先儲存工作。繼續嗎？" :
-            "從 Hugging Face 下載約 500 MB，校驗成功後安裝。下載結束前請保持程式開啟。繼續嗎？";
+        string prompt = remove ? "移除元件將關閉程式。請先儲存工作。繼續嗎？" :
+            key == "engine" ? "從 PyPI 下載並執行第三方轉錄元件（含 PyAV、FFmpeg、CTranslate2）。須另裝 Whisper 模型。確認下載並校驗後啟用？" :
+            "從 Hugging Face 下載約 500 MB，校驗成功後安裝。" +
+            (key == "whisper" ? "轉錄還需要另裝轉錄引擎。" : "") + "繼續嗎？";
         if (MessageBox.Show(prompt, "模型管理", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
         bar.Enabled = false;
         busy = true;

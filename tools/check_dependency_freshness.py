@@ -338,7 +338,7 @@ def render_markdown(
         "",
         "Declared floors are compared against npm dist-tags.latest and GitHub releases.",
         "package-lock.json and vendored files are not inspected or changed.",
-        "There are no Python dependency manifests in this repo; Python tools are optional.",
+        "Windows Python dependencies and optional engine pins are reviewed separately from npm and Actions.",
         "",
         "## Review policy",
         "",

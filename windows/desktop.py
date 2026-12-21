@@ -1,5 +1,7 @@
 """Packaged Windows server. The owning desktop supplies a private lifetime pipe."""
 import hashlib
+import io
+from zipfile import ZipFile
 import json
 import os
 from pathlib import Path
@@ -9,8 +11,12 @@ import threading
 import urllib.request
 
 HERE = Path(__file__).resolve().parent
+ENGINE = json.loads((HERE / 'engine.json').read_text())
 STATE = Path(os.environ['LOCALAPPDATA']) / 'LearnForge'
 CATALOG = json.loads((HERE / 'models.json').read_text())
+
+
+CATALOG['engine'] = ENGINE
 
 
 def checksum(path):
@@ -60,11 +66,23 @@ def manage(action, key):
         stage.rename(root)
 
 
+def extract_engine(root, destination):
+    # Read and verify the same bytes we unpack. No wheel installation scripts run.
+    for name, (_, digest) in ENGINE.items():
+        data = (root / name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError('Invalid engine wheel: ' + name)
+        with ZipFile(io.BytesIO(data)) as wheel:
+            for member in wheel.namelist():
+                if '..' in Path(member).parts or Path(member).anchor or ':' in member:
+                    raise ValueError('Unsafe archive entry')
+            wheel.extractall(destination)
+
+
 def serve():
     from boot_cleanup import boot_id, prepare_storage
-    from local_server import LocalServer, Handler
-    from semantic_search import LocalEmbedder
     os.environ['HF_HUB_OFFLINE'] = '1'
+    STATE.mkdir(parents=True, exist_ok=True)
     storage = prepare_storage(STATE.parent / 'adaptive-learning-os-transcription', boot_id())
     def available(key):
         try:
@@ -73,8 +91,22 @@ def serve():
             return None
     search = available('e5')
     whisper = available('whisper')
+    with tempfile.TemporaryDirectory(dir=STATE) as runtime:
+        if whisper:
+            try:
+                extract_engine(STATE / 'engine', runtime)
+            except (OSError, ValueError):
+                whisper = None
+        serve_local(storage, search, whisper, runtime)
+
+
+def serve_local(storage, search, whisper, runtime):
+    from local_server import LocalServer, Handler
+    from semantic_search import LocalEmbedder
     with LocalServer(('127.0.0.1', 4173), Handler, str(whisper) if whisper else None,
                      storage=storage, semantic_embedder=LocalEmbedder(search) if search else None) as server:
+        server.transcription_lib = runtime if whisper else None
+
         def monitor():
             sys.stdin.buffer.read()
             server.shutdown()

@@ -1,0 +1,74 @@
+{
+  "faster_whisper-1.2.1-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/05/99/49ee85903dee060d9f08297b4a342e5e0bcfca2f027a07b4ee0a38ab13f9/faster_whisper-1.2.1-py3-none-any.whl",
+    "79a66ad50688c0b794dd501dc340a736992a6342f7f95e5811be60b5224a26a7"
+  ],
+  "ctranslate2-4.9.4-cp314-cp314-win_amd64.whl": [
+    "https://files.pythonhosted.org/packages/58/df/096ae70978b84bfabb85d455dece42cc5d4f3f81814f49bb9be1865025cf/ctranslate2-4.9.4-cp314-cp314-win_amd64.whl",
+    "caf07d0d429999cf4886668eda2110e32b2f68f3b8dd656132029ff97f9b3633"
+  ],
+  "huggingface_hub-2.8.0-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/3f/46/7eaf352186f0255785a32016ea418f1f8a835b660a91c2cf14af70474ed5/huggingface_hub-2.8.0-py3-none-any.whl",
+    "e70940e7dda7b2c49d5bfe521d380501322ba9b96c33745318ffd902793c5ad6"
+  ],
+  "click-8.5.1-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl",
+    "8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37"
+  ],
+  "hf_xet-1.8.2-cp38-abi3-win_amd64.whl": [
+    "https://files.pythonhosted.org/packages/1c/6a/4339ce338aac94277456b0e9fd6dde4c5673fce39980c23c62847777b704/hf_xet-1.8.2-cp38-abi3-win_amd64.whl",
+    "314b8ad7f03acfa754cbe42f4e3776da9b5f5e53ee833a5de529ed098cceaaa2"
+  ],
+  "httpx2-2.18.1-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/ec/bc/be583006efe6a5bd50d64d3bbbea90d2bd42a5541868eda4d13359e17d18/httpx2-2.18.1-py3-none-any.whl",
+    "72412b3d2491b60287ed0d261b197e3b1b884212a2054925cc486a8f3d878372"
+  ],
+  "httpcore2-2.18.1-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/3a/99/f09b0debe5548a1c72bda118309d664b281d463670d7afc54094e21784ab/httpcore2-2.18.1-py3-none-any.whl",
+    "7efa2a2bb6ee1c499859276252e65083b7ac434f9781a96c9a6d7178b9eec252"
+  ],
+  "pyyaml-6.0.5-cp314-cp314-win_amd64.whl": [
+    "https://files.pythonhosted.org/packages/f5/a6/6228daf3b34fcc1a168870ccb88caa62eebf29b526970da7ec22ed2571c7/pyyaml-6.0.5-cp314-cp314-win_amd64.whl",
+    "141dbb7ddd9207ca020721adc8e4ab8ace1e05303a9c92d0d22f1a40201d30e1"
+  ],
+  "anyio-4.16.0-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl",
+    "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026"
+  ],
+  "av-19.1.0-cp312-abi3-win_amd64.whl": [
+    "https://files.pythonhosted.org/packages/6b/d0/e684dc38aa450adc3734d3fd757d331728a90cb3e14812199ab874b7ed5d/av-19.1.0-cp312-abi3-win_amd64.whl",
+    "08f65c244f6101d295d0562d7fccec842322c6835559054408d5a07a47b85bd7"
+  ],
+  "filelock-4.7.0-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/98/67/9a25620cfe8714d1cbc824dfa137726f51c3f96907d03481d59dc4b9a826/filelock-4.7.0-py3-none-any.whl",
+    "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b"
+  ],
+  "fsspec-2026.9.0-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/6c/c0/a98505f18594f1bce828bb159cec0fcf9860562f1a2c85913409fc8f3d9e/fsspec-2026.9.0-py3-none-any.whl",
+    "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f"
+  ],
+  "h11-0.16.0-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+    "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86"
+  ],
+  "idna-3.22-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl",
+    "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+  ],
+  "tqdm-4.70.2-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/62/3b/1be88874b4a3ba59026e1eb28bf3a1e9b56641162e86cbfd38baeb3282d9/tqdm-4.70.2-py3-none-any.whl",
+    "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e"
+  ],
+  "truststore-0.10.5-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl",
+    "9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c"
+  ],
+  "typing_extensions-4.16.0-py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+    "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+  ],
+  "colorama-0.4.6-py2.py3-none-any.whl": [
+    "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+    "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6"
+  ]
+}

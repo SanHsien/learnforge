@@ -448,7 +448,7 @@ class Handler(SimpleHTTPRequestHandler):
         if urlsplit(self.path).path != '/api/transcribe' or not self._authorized():
             return self._json(403, {'error': '來源或授權不符'})
         if self.server.model is None:
-            return self._json(503, {'error': '請從模型管理安裝或重新安裝 Whisper，然後重新啟動。'})
+            return self._json(503, {'error': '請從模型管理確認 Whisper 與轉錄引擎均已安裝，然後重新啟動。'})
         job_id = self.headers.get('X-Job-ID', '')
         try:
             uuid.UUID(job_id)
@@ -533,6 +533,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(409, {'error': '轉錄已取消'})
                 target = Path(folder) / 'output.srt'
                 command = [sys.executable, str(ROOT / 'tools' / 'transcribe_local.py'), str(source), '--output', str(target), '--model', self.server.model]
+                if getattr(self.server, 'transcription_lib', None):
+                    command[1:2] = ['-B', str(ROOT / 'tools' / 'desktop_worker.py'), self.server.transcription_lib]
                 if self.server.batched:
                     command.append('--batched')
                 with self.server.lock:

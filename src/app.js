@@ -443,7 +443,7 @@ const desktopMode = document.body.hasAttribute('data-desktop');
 transcriptionButton.textContent = desktopMode ? '本機一鍵轉錄' : '本機一鍵轉錄（需啟動本機服務）';
 $('mediaPanel').append(transcriptionButton);
 $('mediaPanel').querySelector('p').textContent = desktopMode
-  ? '請從上方「模型管理」下載 Whisper 並重啟，再按「本機一鍵轉錄」。影音僅暫時播放，請校對後儲存。'
+  ? '請從上方「模型管理」分別下載 Whisper 模型及轉錄引擎並重啟，再按「本機一鍵轉錄」。影音僅暫時播放，請校對後儲存。'
   : '影音僅供本次播放，不永久保存原始檔。啟動本機 Python 服務後可按「本機一鍵轉錄」；完成後請校對再儲存。';
 
 $('runTranscription').addEventListener('click', () => safe(async () => {

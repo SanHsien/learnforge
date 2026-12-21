@@ -36,14 +36,19 @@ def build():
     with package('py.zip', 'https://www.python.org/ftp/python/3.14.11/python-3.14.11-embed-amd64.zip',
                  '52b9775fe08eb7344068fb2ea161482cd78fdccbbe921603271cd60aaaec5964') as archive:
         archive.extractall(runtime)
-    (runtime / 'python314._pth').write_text('python314.zip\n.\n../tools\n../deps\n', encoding='ascii')
+    (runtime / 'python314._pth').write_text('python314.zip\n.\n../tools\n../libraries\n', encoding='ascii')
     with package('web.zip', 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3650.58/microsoft.web.webview2.1.0.3650.58.nupkg',
                  '911a472128c82ac8baa0c486c23342cc9dd6e7dc50d754e676726642ca065c60') as archive:
         for member in ['build/native/x64/WebView2Loader.dll', 'lib/net462/Microsoft.Web.WebView2.Core.dll',
                        'lib/net462/Microsoft.Web.WebView2.WinForms.dll', 'LICENSE.txt', 'NOTICE.txt']:
             (APP / Path(member).name).write_bytes(archive.read(member))
     run(sys.executable, '-m', 'pip', 'install', '--no-compile', '--only-binary=:all:', '--require-hashes',
-        '--no-deps', '--target', APP / 'deps', '-r', WIN / 'requirements.txt')
+        '--no-deps', '--target', APP / 'libraries', '-r', WIN / 'requirements.txt')
+    # Exclude pip-generated local launchers and example ONNX models.
+    for name in ('bin/f2py.exe', 'bin/numpy-config.exe', 'bin/onnxruntime_test.exe',
+                 'onnxruntime/datasets/logreg_iris.onnx', 'onnxruntime/datasets/mul_1.onnx',
+                 'onnxruntime/datasets/sigmoid.onnx'):
+        (APP / 'libraries' / name).unlink(missing_ok=True)
     for name in subprocess.check_output(['git','ls-files','src','vendor','index.html','styles.css'], cwd=ROOT, text=True).splitlines():
         (APP / name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / name, APP / name)
@@ -53,9 +58,9 @@ def build():
     (APP / 'tools').mkdir()
     for name in 'boot_cleanup windows_storage windows_job temp_cleanup transcribe_local semantic_search tutor_provider local_server'.split():
         shutil.copy(ROOT / 'tools' / (name + '.py'), APP / 'tools')
-    for name in ['desktop.py', 'models.json']:
+    for name in ['desktop.py', 'models.json', 'engine.json', 'desktop_worker.py']:
         shutil.copy(WIN / name, APP / 'tools')
-    run(runtime / 'python.exe', '-B', '-c', 'import desktop,local_server,faster_whisper,onnxruntime,tokenizers,numpy,av')
+    run(runtime / 'python.exe', '-B', '-c', 'import desktop,local_server,onnxruntime,tokenizers,numpy')
     compile_host()
 
 
