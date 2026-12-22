@@ -85,5 +85,8 @@ test('Socratic prompts narrow the question, explain repeated errors and check re
 
 test('the visible question includes a proof check only when a question is present', () => {
   assert.equal(tutorQuestion(''), '');
-  assert.match(tutorQuestion('問題'), /問題\n\n僅在要求完整數學解答時.*單未知數方程.*勿循環引用/);
+  const prompt = tutorQuestion('請完整解題');
+  assert.match(prompt, /第一步也要寫出依據.*適用的界與範圍/);
+  assert.match(prompt, /反算原始已知量.*從定義逐一核對斷言.*原定義另取一條路徑.*只報小數不算驗算/);
+  assert.match(tutorQuestion('問題'), /問題\n\n僅在要求完整解答或直接解題時（含各科計算）.*單未知數方程.*勿循環引用/);
 });
