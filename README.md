@@ -1,12 +1,18 @@
 # LearnForge · 學習工坊
 
-在同一台電腦上，為每位學習者分科整理教材、練習題目、追蹤錯題與安排複習。桌面測試版以 Windows 10／11 x64 為目標，預設停用外部 AI API。
+LearnForge 是一套免費分享的 Windows 家庭學習工具，讓孩子自己整理錯題、安排複習，也讓家長看見哪些觀念還需要練習。
+
+- **每天從待複習清單開始。** 同一題連續不看提示答對，複習間隔依序延長為 1、3、7、14 天。答錯或使用提示，隔天再練。
+- **每位家人按科目整理教材與錯題。** 學習紀錄預設留在這台電腦。同一個 Windows 帳戶內可切換學習者，彼此仍能查看紀錄。需要隱私時請分開使用 Windows 帳戶。
+- **需要時再開 AI 家教。** 不設定也能練習。啟用外部 API 後，送出的問題和選取的內容會交給服務商處理，可能產生費用。
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
 ## 安裝 Windows 桌面測試版 0.1.11
 
-從 [CI](https://github.com/SanHsien/learnforge/actions/workflows/ci.yml) 選擇 main 上成功的執行紀錄，登入 GitHub 後下載 LearnForge-Windows-x64 成品並解壓。測試版未簽章，請確認來源及 SHA256SUMS.txt，勿停用 Windows 安全防護。
+[下載安裝版（建議）](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/LearnForge-Setup.exe) · [下載免安裝版](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/LearnForge-Portable.zip) · [快速入門 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/Quickstart.pdf) · [圖文手冊 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/Manual.pdf)
+
+適用 Windows x64。測試版未簽章，Windows 10 實機驗收尚未完成。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.11)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
 
 - **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」。從舊版更新前請先備份、關閉並解除安裝舊版，避免沿用舊元件。免安裝版請解壓至新目錄。
 - **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
