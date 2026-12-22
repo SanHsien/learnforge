@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scopedKey, ensureOwner, evidenceLevel, validateBackup, tutorPrompt, reviewDue, nextReviewDue, reviewQueue } from '../src/core.js';
+import { scopedKey, ensureOwner, evidenceLevel, validateBackup, tutorPrompt, tutorQuestion, reviewDue, nextReviewDue, reviewQueue } from '../src/core.js';
 
 test('學習者和科目組成不同隔離鍵', () => {
   assert.notEqual(scopedKey('family-a','math'), scopedKey('family-b','math'));
@@ -76,7 +76,14 @@ test('Socratic prompts narrow the question, explain repeated errors and check re
   assert.match(prompt, /追問理由或反例/);
   assert.match(prompt, /接續學習者最新一步.*最多一個作答要求/);
   assert.match(prompt, /問完就停.*充分條件/);
+  assert.match(prompt, /雙向證明.*假設→目標.*消去後的式子.*引用進階公式/);
+  assert.match(prompt, /驗算也要展示中間步驟/);
   assert.match(prompt, /證明須點明關鍵假設.*中間等式.*核對前提/);
   assert.match(prompt, /驗算必須另起一行.*含具體數值的等式.*不可只說驗算成立/);
   assert.match(prompt, /代回原條件.*驗算.*提示階段不透露答案/);
+});
+
+test('the visible question includes a proof check only when a question is present', () => {
+  assert.equal(tutorQuestion(''), '');
+  assert.match(tutorQuestion('問題'), /問題\n\n僅在要求完整數學解答時.*單未知數方程.*勿循環引用/);
 });

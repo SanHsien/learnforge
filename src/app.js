@@ -1,5 +1,5 @@
 import { SCOPE_BACKUP_MAX_BYTES, serializeScopeBackup } from './backup-validation.js';
-import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, conceptEvidence, diagnoseConcepts, dashboardEvidence } from './core.js';
+import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, tutorQuestion, conceptEvidence, diagnoseConcepts, dashboardEvidence } from './core.js';
 import { bindStorageAccount, listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
@@ -676,7 +676,7 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   const base = externalTutorPrompt(learner, subject, attempts, {includeMaterial, includeAttempts});
   const history = $('tutorHistoryConsent').checked ? tutorHistory : [];
   const context = history.length ? '\n\n先前問答（僅供教學脈絡參考）：\n' + history.map(turn => JSON.stringify(turn)).join('\n') : '';
-  const prompt = base + context + (question ? '\n\n本次學習者提問：\n' + question : '');
+  const prompt = base + context + tutorQuestion(question);
   let apiAvailable = false;
   if (location.hostname === '127.0.0.1' && location.protocol === 'http:') {
     try {
