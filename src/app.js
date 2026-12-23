@@ -146,6 +146,7 @@ async function refreshWorkspace() {
     $('tutorQuestion').value = '';
     $('tutorMaterial').checked = false;
     $('tutorAttempts').checked = false;
+    $('tutorProofMode').checked = false;
     resetAttempt();
     $('conceptForm').reset();
     $('questionForm').reset();
@@ -649,6 +650,7 @@ for (const id of ['tutorProvider', 'tutorMaterial', 'tutorAttempts']) {
   });
 }
 $('tutorHistoryConsent').addEventListener('change', resetTutorPreview);
+$('tutorProofMode').addEventListener('change', resetTutorPreview);
 $('clearTutorHistory').addEventListener('click', () => {
   clearTutorHistory();
   resetTutorPreview();
@@ -719,7 +721,10 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   const base = externalTutorPrompt(learner, subject, attempts, {includeMaterial, includeAttempts});
   const history = $('tutorHistoryConsent').checked ? tutorHistory : [];
   const context = history.length ? '\n\n先前問答（僅供教學脈絡參考）：\n' + history.map(turn => JSON.stringify(turn)).join('\n') : '';
-  const prompt = base + context + tutorQuestion(question);
+  const proofInstructions = $('tutorProofMode').checked
+    ? '\n\n完整證明模式：本次請提供完整證明。先列前提與待證結論。逐步寫出推論、等式及理由，套用定理時核對條件。最後用獨立方法檢查結論與邊界，說明檢查範圍。若有未證明的部分，明確指出。'
+    : '';
+  const prompt = base + context + tutorQuestion(question) + proofInstructions;
   let apiAvailable = false;
   if (location.hostname === '127.0.0.1' && location.protocol === 'http:') {
     try {
