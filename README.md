@@ -12,7 +12,7 @@ LearnForge 是一套免費分享的 Windows 家庭學習工具，讓孩子自己
 
 [下載安裝版（建議）](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/LearnForge-Setup.exe) · [下載免安裝版](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/LearnForge-Portable.zip) · [快速入門 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/Quickstart.pdf) · [圖文手冊 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/Manual.pdf)
 
-適用 Windows x64。測試版未簽章，Windows 10 實機驗收尚未完成。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.11)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
+以 Windows 11 x64 為驗收環境；Windows 10 不列入本階段測試與驗收。測試版未簽章。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.11)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
 
 - **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」。從舊版更新前請先備份、關閉並解除安裝舊版，避免沿用舊元件。免安裝版請解壓至新目錄。
 - **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
