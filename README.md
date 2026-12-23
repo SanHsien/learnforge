@@ -8,11 +8,11 @@ LearnForge 是一套免費分享的 Windows 家庭學習工具，讓孩子自己
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版 0.1.11
+## 安裝 Windows 桌面測試版 0.1.12
 
-[下載安裝版（建議）](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/LearnForge-Setup.exe) · [下載免安裝版](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/LearnForge-Portable.zip) · [快速入門 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/Quickstart.pdf) · [圖文手冊 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.11/Manual.pdf)
+[下載安裝版（建議）](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/LearnForge-Setup.exe) · [下載免安裝版](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/LearnForge-Portable.zip) · [快速入門 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/Quickstart.pdf) · [圖文手冊 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/Manual.pdf)
 
-以 Windows 11 x64 為驗收環境；Windows 10 不列入本階段測試與驗收。測試版未簽章。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.11)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
+以 Windows 11 x64 為驗收環境；Windows 10 不列入本階段測試與驗收。測試版未簽章。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.12)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
 
 - **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」。從舊版更新前請先備份、關閉並解除安裝舊版，避免沿用舊元件。免安裝版請解壓至新目錄。
 - **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
@@ -93,7 +93,7 @@ OCR 與轉錄結果都需人工校對。影音轉錄只有部分平台及品質�
 
 ## 授權
 
-目前 main 的 LearnForge 自有程式碼與文件採用 [MIT 授權](LICENSE)。使用、修改與散布時請保留著作權及授權聲明。後續 Windows 建置會附上 LICENSE；既有 v0.1.11 成品維持原樣。第三方元件仍依各自條款，見 [Windows 散布說明](windows/README.md#隨附元件)。
+目前 main 的 LearnForge 自有程式碼與文件採用 [MIT 授權](LICENSE)。使用、修改與散布時請保留著作權及授權聲明。Windows 版自 v0.1.12 起附上 LICENSE，v0.1.11 以前的成品維持原樣。第三方元件仍依各自條款，見 [Windows 散布說明](windows/README.md#隨附元件)。
 
 ---
 
