@@ -609,6 +609,8 @@ function clearTutorHistory() {
   $('tutorHistoryConsent').checked = false;
   renderTutorHistory();
   $('tutorAnswer').textContent = '';
+  $('expandTutorStep').disabled = true;
+  $('tutorStepStatus').textContent = '';
 }
 
 function renderTutorHistory() {
@@ -652,6 +654,40 @@ $('clearTutorHistory').addEventListener('click', () => {
 });
 
 $('tutorQuestion').addEventListener('input', resetTutorPreview);
+
+$('expandTutorStep').addEventListener('click', () => {
+  const status = $('tutorStepStatus');
+  const answer = $('tutorAnswer');
+  const selection = window.getSelection();
+  if (tutorController) {
+    status.textContent = '請等目前的家教回覆完成。';
+    return;
+  }
+  if (!selection || !answer.contains(selection.anchorNode) || !answer.contains(selection.focusNode)) {
+    status.textContent = '請先選取上方回覆中想展開的步驟。';
+    return;
+  }
+  const step = selection.toString().trim();
+  if (!step) {
+    status.textContent = '請先選取上方回覆中想展開的步驟。';
+    return;
+  }
+  const question = $('tutorQuestion');
+  const draft = question.value.trim();
+  const previousQuestion = tutorHistory.at(-1)?.question;
+  const request = '請展開以下步驟，列出中間等式、每一步的操作與理由：\n' + step;
+  const nextQuestion = draft && draft !== previousQuestion ? draft + '\n\n' + request : request;
+  if (nextQuestion.length > question.maxLength) {
+    status.textContent = '提問太長，請縮短草稿或選取較短的步驟。';
+    return;
+  }
+  question.value = nextQuestion;
+  resetTutorPreview();
+  question.focus();
+  status.textContent = '已填入本次提問，請檢查後預覽。';
+});
+
+$('expandTutorStep').addEventListener('mousedown', event => event.preventDefault());
 
 $('tutorConsent').addEventListener('change', () => {
   const disabled = !tutorPreviewScope || !$('tutorConsent').checked;
@@ -752,6 +788,8 @@ $('sendTutor').addEventListener('click', async () => {
     renderTutorHistory();
     $('tutorHistoryConsent').checked = false;
     $('tutorAnswer').textContent = answer;
+    $('expandTutorStep').disabled = false;
+    $('tutorStepStatus').textContent = '';
     $('tutorStatus').textContent = '已收到回覆。AI 內容仍需查證。';
   } catch (error) {
     if (current() && error.name !== 'AbortError') $('tutorStatus').textContent = '家教 API 無法完成本次請求。';
