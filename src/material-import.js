@@ -62,7 +62,8 @@ export function parseSubtitle(text, extension) {
   if (typeof text !== 'string' || !['srt', 'vtt'].includes(extension)) throw new Error('逐字稿格式無效');
   const raw = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   if (extension === 'vtt' && !/^WEBVTT(?:[ \t].*)?(?:\n|$)/.test(raw)) throw new Error('WebVTT 缺少 WEBVTT 標頭');
-  const blocks = (extension === 'vtt' ? raw.replace(/^WEBVTT[^\n]*\n/, '').trim() : raw).split(/\n\s*\n/);
+  // Header metadata such as `Kind: captions` runs up to the first blank line.
+  const blocks = (extension === 'vtt' ? raw.replace(/^WEBVTT[^\n]*(?:\n(?!.*-->)[^\n]+)*/, '').trim() : raw).split(/\n\s*\n/);
   const output = [];
   const timing = /^((?:\d{2,}:)?[0-5]\d:[0-5]\d[,.]\d{3})\s+-->\s+((?:\d{2,}:)?[0-5]\d:[0-5]\d[,.]\d{3})(?:\s+.*)?$/;
   const seconds = stamp => stamp.replace(',', '.').split(':').reduce((total, part) => total * 60 + Number(part), 0);

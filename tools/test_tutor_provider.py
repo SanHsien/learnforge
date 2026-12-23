@@ -43,14 +43,27 @@ class TutorProviderTests(unittest.TestCase):
 
     def test_truncated_answers_and_probe_budget(self):
         from tutor_provider import TutorTruncated
-        for probe, budget in [(True, 1024), (False, 4096)]:
-            opener = Mock()
-            payload = {"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]}
-            opener.open.return_value = io.BytesIO(json.dumps(payload).encode())
-            with self.assertRaises(TutorTruncated):
-                request_tutor("openai", "question", env=self.env, opener=opener, probe=probe)
-            opener.open.assert_called_once()
-            self.assertEqual(json.loads(opener.open.call_args.args[0].data)["max_completion_tokens"], budget)
+        replies = {
+            "openai": {"choices": [{"finish_reason": "length", "message": {"content": "partial"}}]},
+            "anthropic": {"stop_reason": "max_tokens", "content": [{"type": "text", "text": "partial"}]},
+            # Gemini can spend the whole budget on reasoning and return no parts.
+            "google": {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"role": "model"}}]},
+        }
+        budgets = {
+            "openai": lambda body: body["max_completion_tokens"],
+            "anthropic": lambda body: body["max_tokens"],
+            "google": lambda body: body["generationConfig"]["maxOutputTokens"],
+        }
+        for provider, payload in replies.items():
+            for probe, budget in [(True, 1024), (False, 4096)]:
+                with self.subTest(provider=provider, probe=probe):
+                    opener = Mock()
+                    opener.open.return_value = io.BytesIO(json.dumps(payload).encode())
+                    with self.assertRaises(TutorTruncated):
+                        request_tutor(provider, "question", env=self.env, opener=opener, probe=probe)
+                    opener.open.assert_called_once()
+                    self.assertEqual(opener.open.call_args.kwargs["timeout"], 30 if probe else 90)
+                    self.assertEqual(budgets[provider](json.loads(opener.open.call_args.args[0].data)), budget)
 
     def test_interrupted_response_is_a_controlled_provider_error(self):
         from http.client import IncompleteRead

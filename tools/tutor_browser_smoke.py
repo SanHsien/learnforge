@@ -80,6 +80,71 @@ def check_tutor_cases(page, preview, calls):
     print("PASS: T1-T5 synthetic tutor scope and consent")
 
 
+def check_step_questions(page, preview):
+    """Pasted replies, step questions, proof and hint modes, and unsaved material."""
+    status, step_status = page.locator("#tutorStatus"), page.locator("#tutorStepStatus")
+    pasted, answer = page.locator("#manualTutorAnswer"), page.locator("#tutorAnswer")
+    question, proof, hint = page.locator("#tutorQuestion"), page.locator("#tutorProofMode"), page.locator("#tutorHintLevel")
+    page.locator("#tutorProvider").select_option("")
+    page.locator("summary", has_text="貼回外部家教回覆").click()
+    pasted.fill("x = 1")
+    page.locator("#useManualTutorAnswer").click()
+    expect(status).to_contain_text("請先選擇家教平台")
+    page.locator("#tutorProvider").select_option("ChatGPT")
+    expect(pasted).to_have_value("x = 1")
+    question.fill("Original question")
+    page.locator("#useManualTutorAnswer").click()
+    expect(answer).to_have_text("x = 1")
+    expect(step_status).to_contain_text("選取最新回覆")
+    page.locator("#expandTutorStep").click()
+    expect(step_status).to_contain_text("請先選取")
+    expect(question).to_have_value("Original question")
+    # The last line of the reply: Chrome ends this selection outside the answer.
+    hint.select_option("1")
+    assert "不列公式" in preview("ChatGPT", "Original question")
+    answer.click(click_count=3)
+    page.locator("#expandTutorStep").click()
+    expect(question).to_have_value("請展開以下步驟，列出中間等式、每一步的操作與理由：\nx = 1")
+    expect(hint).to_have_value("")
+    prompt = preview("ChatGPT", question.input_value())
+    assert "x = 1" in prompt and "不列公式" not in prompt and "Original question" not in prompt
+    proof.check()
+    expect(hint).to_have_value("")
+    assert "完整證明模式" in preview("ChatGPT", "Prove it")
+    hint.select_option("2")
+    expect(proof).not_to_be_checked()
+    proof.check()
+    question.fill("")
+    page.locator("#previewPrompt").click()
+    expect(page.locator("#message")).to_contain_text("要證明的題目")
+    expect(page.locator("#tutorConsent")).to_be_disabled()
+    proof.uncheck()
+    # A paste over the limit is refused as a whole, never shortened silently.
+    pasted.evaluate("node => { node.focus(); document.execCommand('insertText', false, 'y'.repeat(24001)); }")
+    page.locator("#useManualTutorAnswer").click()
+    expect(status).to_contain_text("24001 字")
+    expect(answer).to_have_text("x = 1")
+    page.locator("#clearTutorHistory").click()
+    expect(pasted).to_have_value("")
+    # Unsaved material survives other saves in the same subject, and nothing else.
+    material, saved = page.locator("#material"), page.locator("#material").input_value()
+    material.fill("Unsaved draft")
+    page.locator("#conceptName").fill("Draft check")
+    page.locator("#conceptForm button").click()
+    expect(page.locator("#conceptChoice option").filter(has_text="Draft check")).to_have_count(1)
+    expect(material).to_have_value("Unsaved draft")
+    page.locator("#materialForm button").click()
+    expect(page.locator("#materialVersions option")).to_have_count(2)
+    expect(material).to_have_value("Unsaved draft")
+    material.fill("Second draft")
+    subject = page.locator("#subject option:checked").inner_text()
+    page.locator("#subject").select_option("")
+    select_subject(page, subject)
+    expect(material).to_have_value("Unsaved draft")
+    assert saved != "Unsaved draft"
+    print("PASS: pasted replies, step selection, proof and hint modes, unsaved material")
+
+
 def run():
     with LocalServer(("127.0.0.1", 0), Handler) as server, sync_playwright() as playwright:
         thread = Thread(target=server.serve_forever, daemon=True)
@@ -102,7 +167,7 @@ def run():
                 assert request.get_header("X-goog-api-key") == "synthetic-GEMINI"
                 prompt = body["contents"][0]["parts"][0]["text"]
                 assert body == {"contents": [{"parts": [{"text": prompt}]}],
-                                "generationConfig": {"maxOutputTokens": 1024}}
+                                "generationConfig": {"maxOutputTokens": 4096}}
             else:
                 prompt = body["messages"][0]["content"]
                 expected = {"model": "fixture-model", "messages": [{"role": "user", "content": prompt}]}
@@ -114,7 +179,7 @@ def run():
                     provider = "anthropic"
                     assert request.full_url == "https://api.anthropic.com/v1/messages"
                     assert request.get_header("X-api-key") == "synthetic-ANTHROPIC"
-                    assert body == expected | {"max_tokens": 1024}
+                    assert body == expected | {"max_tokens": 4096}
             calls.append((provider, prompt))
             text = "<b>synthetic answer</b>"
             if "每分鐘走 3 公尺" in prompt and "下一題呢" not in prompt:
@@ -268,6 +333,8 @@ def run():
                     expect(page.locator("#tutorConsent")).not_to_be_checked()
                     page.reload()
                     select_learner(page, "Synthetic B")
+                    select_subject(page, "Astronomy")
+                    check_step_questions(page, preview)
                     check_tutor_cases(page, preview, calls)
                     assert not external, external
                     print("PASS: three provider wire formats with synthetic transport, exact consent payload, plaintext response, multi-turn consent, history clear, diagnostic opt-in/out and exact payload, scope isolation, stale response rejection, zero external browser requests")

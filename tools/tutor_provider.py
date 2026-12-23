@@ -8,7 +8,11 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 
 MAX_PROMPT = 24000
 MAX_RESPONSE = 256000
-TIMEOUT = 30
+# Replies are not streamed, so this covers generating the whole answer.
+TIMEOUT = 90
+PROBE_TIMEOUT = 30
+MAX_ANSWER_TOKENS = 4096
+PROBE_TOKENS = 1024
 PROVIDERS = {
     "openai": ("OPENAI", "https://api.openai.com/v1/chat/completions"),
     "anthropic": ("ANTHROPIC", "https://api.anthropic.com/v1/messages"),
@@ -46,24 +50,25 @@ def request_tutor(provider, prompt, *, env=None, opener=None, probe=False):
         raise TutorError("Tutor provider is unavailable.")
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
         raise TutorError("Invalid tutor prompt.")
+    budget = PROBE_TOKENS if probe else MAX_ANSWER_TOKENS
     prefix, url = PROVIDERS[provider]
     model = env[prefix + "_MODEL"]
     key = env[prefix + "_API_KEY"]
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if provider == "openai":
         headers["Authorization"] = "Bearer " + key
-        body = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_completion_tokens": 1024 if probe else 4096}
+        body = {"model": model, "messages": [{"role": "user", "content": prompt}], "max_completion_tokens": budget}
     elif provider == "anthropic":
         headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
-        body = {"model": model, "max_tokens": 1024, "messages": [{"role": "user", "content": prompt}]}
+        body = {"model": model, "max_tokens": budget, "messages": [{"role": "user", "content": prompt}]}
     else:
         url += model + ":generateContent"
         headers["x-goog-api-key"] = key
-        body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": 1024}}
+        body = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"maxOutputTokens": budget}}
     opener = opener or build_opener(ProxyHandler({}), NoRedirect())
     try:
         request = Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-        with opener.open(request, timeout=TIMEOUT) as response:
+        with opener.open(request, timeout=PROBE_TIMEOUT if probe else TIMEOUT) as response:
             raw = response.read(MAX_RESPONSE + 1)
         if len(raw) > MAX_RESPONSE:
             raise ValueError("oversize")
@@ -74,9 +79,15 @@ def request_tutor(provider, prompt, *, env=None, opener=None, probe=False):
                 raise TutorTruncated("Tutor answer incomplete.")
             answer = choice["message"]["content"]
         elif provider == "anthropic":
+            if data.get("stop_reason") == "max_tokens":
+                raise TutorTruncated("Tutor answer incomplete.")
             answer = "\n".join(block["text"] for block in data["content"] if block.get("type") == "text")
         else:
-            answer = "\n".join(part["text"] for part in data["candidates"][0]["content"]["parts"] if "text" in part)
+            candidate = data["candidates"][0]
+            # A reply cut off while the model was still reasoning has no text parts at all.
+            if candidate.get("finishReason") == "MAX_TOKENS":
+                raise TutorTruncated("Tutor answer incomplete.")
+            answer = "\n".join(part["text"] for part in candidate["content"]["parts"] if "text" in part)
         if not isinstance(answer, str) or not answer.strip() or len(answer) > MAX_PROMPT:
             raise ValueError("invalid answer")
         return answer

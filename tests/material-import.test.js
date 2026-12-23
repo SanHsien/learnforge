@@ -26,6 +26,9 @@ test('SRT 與 WebVTT 逐字稿解析與來源保留', async () => {
     content: '第一句\n第二句', source: {name: '講座.srt', type: 'application/x-subrip'}
   });
   assert.equal((await parseMaterialFile(textFile('講座.vtt', vtt))).content, '中文 測試');
+  const metadata = 'WEBVTT - 講座\nKind: captions\nLanguage: zh-TW\n\n00:00:00.000 --> 00:00:01.000\n中文';
+  assert.equal((await parseMaterialFile(textFile('youtube.vtt', metadata))).content, '中文');
+  assert.equal((await parseMaterialFile(textFile('tight.vtt', 'WEBVTT\n00:00:00.000 --> 00:00:01.000\n中文'))).content, '中文');
   await assert.rejects(() => parseMaterialFile(textFile('bad.vtt', '00:00:00.000 --> 00:00:01.000\n不合法')), /WEBVTT/);
   await assert.rejects(() => parseMaterialFile(textFile('bad.srt', '任意文字')), /時間碼/);
   await assert.rejects(() => parseMaterialFile(textFile('empty.srt', '1\n00:00:00,000 --> 00:00:01,000')), /時間碼/);

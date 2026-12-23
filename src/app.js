@@ -14,6 +14,7 @@ let subjectId = '';
 let renderedScope = '';
 let snapshot = [];
 let pendingMaterialSource = null;
+let renderedMaterial = '';
 let importGeneration = 0;
 let subjectRefreshGeneration = 0;
 let workspaceGeneration = 0;
@@ -141,8 +142,12 @@ async function refreshWorkspace() {
   const requestedSubject = subjectId;
   $('workspace').hidden = true;
   const scope = JSON.stringify([requestedLearner, requestedSubject]);
+  // Recording an attempt or a concept must not discard text that is not saved yet.
+  const draft = scope === renderedScope && $('material').value && $('material').value !== renderedMaterial
+    ? {text: $('material').value, source: pendingMaterialSource, origin: $('materialOrigin').textContent} : null;
   if (scope !== renderedScope) {
     clearTutorHistory();
+    $('manualTutorAnswer').value = '';
     $('tutorQuestion').value = '';
     $('tutorMaterial').checked = false;
     $('tutorAttempts').checked = false;
@@ -154,9 +159,9 @@ async function refreshWorkspace() {
     renderedScope = scope;
   }
   snapshot = [];
-  pendingMaterialSource = null;
+  pendingMaterialSource = draft?.source ?? null;
   $('materialFile').value = '';
-  $('materialOrigin').textContent = '';
+  $('materialOrigin').textContent = draft?.origin ?? '';
   if (!requestedLearner || !requestedSubject) return;
   const [learner, subject, attempts, versions] = await Promise.all([
     getLearner(requestedLearner), getSubject(requestedSubject), listAttempts(requestedLearner, requestedSubject), listMaterialVersions(requestedLearner, requestedSubject)
@@ -166,8 +171,13 @@ async function refreshWorkspace() {
   snapshot = attempts;
   renderCatalog(subject, attempts);
   $('contextTitle').textContent = `${learner.name} / ${subject.name}`;
+  const unsaved = draft ? $('material').value : '';
   $('material').value = subject.material || '';
-  $('materialOrigin').textContent = subject.materialSource ? `來源：${subject.materialSource.name} · 版本 ${subject.materialVersion || 0}` : `手動教材 · 版本 ${subject.materialVersion || 0}`;
+  // Read back: a textarea normalizes line endings.
+  renderedMaterial = $('material').value;
+  if (unsaved && unsaved !== renderedMaterial) $('material').value = unsaved;
+  else pendingMaterialSource = null;
+  if (!unsaved || unsaved === renderedMaterial) $('materialOrigin').textContent = subject.materialSource ? `來源：${subject.materialSource.name} · 版本 ${subject.materialVersion || 0}` : `手動教材 · 版本 ${subject.materialVersion || 0}`;
   const history = $('materialVersions');
   history.replaceChildren();
   for (const entry of versions.slice().reverse()) {
@@ -354,8 +364,9 @@ $('subject').addEventListener('change', () => safe(async () => {
 $('materialForm').addEventListener('submit', event => { event.preventDefault(); safe(async () => {
   const owner = learnerId, course = subjectId;
   if (pendingMaterialSource && /^(audio|video)\//.test(pendingMaterialSource.type) && !$('material').value.trim()) throw new Error('影音尚無逐字稿，請先輸入內容再儲存');
-  await saveMaterial(owner, course, $('material').value, pendingMaterialSource);
-  if (owner === learnerId && course === subjectId) { pendingMaterialSource = null; await refreshWorkspace(); notify('這個科目的教材已儲存。'); }
+  const content = $('material').value;
+  await saveMaterial(owner, course, content, pendingMaterialSource);
+  if (owner === learnerId && course === subjectId) { renderedMaterial = content; pendingMaterialSource = null; await refreshWorkspace(); notify('這個科目的教材已儲存。'); }
 }); });
 
 $('materialFile').addEventListener('change', event => safe(async () => {
@@ -611,7 +622,6 @@ function clearTutorHistory() {
   $('tutorHistoryConsent').checked = false;
   renderTutorHistory();
   $('tutorAnswer').textContent = '';
-  $('manualTutorAnswer').value = '';
   $('expandTutorStep').disabled = true;
   $('explainTutorStep').disabled = true;
   $('tutorStepStatus').textContent = '';
@@ -637,7 +647,7 @@ function showTutorAnswer(question, answer) {
   $('tutorAnswer').textContent = answer;
   $('expandTutorStep').disabled = false;
   $('explainTutorStep').disabled = false;
-  $('tutorStepStatus').textContent = '';
+  $('tutorStepStatus').textContent = '選取最新回覆中的文字，選擇展開或解釋。';
 }
 const tutorProviderIds = {ChatGPT: 'openai', Gemini: 'google', Claude: 'anthropic'};
 
@@ -672,9 +682,12 @@ $('tutorHintLevel').addEventListener('change', () => {
 });
 $('clearTutorHistory').addEventListener('click', () => {
   clearTutorHistory();
+  $('manualTutorAnswer').value = '';
   resetTutorPreview();
 });
 
+// No maxlength on the field: the browser would cut a long paste without telling anyone.
+const MAX_MANUAL_ANSWER = 24000;
 $('useManualTutorAnswer').addEventListener('click', () => {
   if (tutorController) {
     $('tutorStatus').textContent = '請等目前的家教回覆完成。';
@@ -685,12 +698,16 @@ $('useManualTutorAnswer').addEventListener('click', () => {
     return;
   }
   const answer = $('manualTutorAnswer').value.trim();
-  if (!answer || answer.length > $('manualTutorAnswer').maxLength) {
-    $('tutorStatus').textContent = '請貼上回覆，並確認長度符合上限。';
+  if (!answer) {
+    $('tutorStatus').textContent = '請先貼上回覆。';
+    return;
+  }
+  if (answer.length > MAX_MANUAL_ANSWER) {
+    $('tutorStatus').textContent = `回覆有 ${answer.length} 字，超過 ${MAX_MANUAL_ANSWER} 字上限，請分段貼上。`;
     return;
   }
   resetTutorPreview();
-  showTutorAnswer($('tutorQuestion').value.trim(), answer);
+  showTutorAnswer($('tutorQuestion').value.trim() || '（未填寫原提問）', answer);
   $('manualTutorAnswer').value = '';
   $('tutorStatus').textContent = '已載入貼上的回覆，可選取步驟繼續提問。';
 });
@@ -705,11 +722,16 @@ function prepareTutorStepQuestion(instruction) {
     status.textContent = '請等目前的家教回覆完成。';
     return;
   }
-  if (!selection || !answer.contains(selection.anchorNode) || !answer.contains(selection.focusNode)) {
-    status.textContent = '請先選取上方回覆中想展開的步驟。';
-    return;
+  const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
+  let step = '';
+  if (range?.intersectsNode(answer)) {
+    // A triple click on the last line ends the selection in the element after the answer.
+    const bounds = document.createRange();
+    bounds.selectNodeContents(answer);
+    if (range.compareBoundaryPoints(Range.START_TO_START, bounds) < 0) range.setStart(bounds.startContainer, bounds.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END, bounds) > 0) range.setEnd(bounds.endContainer, bounds.endOffset);
+    step = range.toString().trim();
   }
-  const step = selection.toString().trim();
   if (!step) {
     status.textContent = '請先選取上方回覆中想展開的步驟。';
     return;
@@ -724,9 +746,12 @@ function prepareTutorStepQuestion(instruction) {
     return;
   }
   question.value = nextQuestion;
+  // These modes ask for a whole proof or forbid formulas, which contradicts explaining one step.
+  $('tutorProofMode').checked = false;
+  $('tutorHintLevel').value = '';
   resetTutorPreview();
   question.focus();
-  status.textContent = '已填入本次提問，請檢查後預覽。';
+  status.textContent = '已填入本次提問，請檢查後預覽。若需要原題脈絡，請勾選「包含本次對話的先前問答」。';
 }
 
 for (const [buttonId, instruction] of [
@@ -750,6 +775,7 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   const provider = $('tutorProvider').value;
   if (!['ChatGPT', 'Gemini', 'Claude'].includes(provider)) throw new Error('請先選擇 AI 目的地');
   const question = $('tutorQuestion').value.trim();
+  if ($('tutorProofMode').checked && !question) throw new Error('完整證明模式請先填寫要證明的題目');
   const includeMaterial = $('tutorMaterial').checked;
   const includeAttempts = $('tutorAttempts').checked;
   const [learner, subject, attempts] = await Promise.all([

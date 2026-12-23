@@ -110,6 +110,11 @@ class SettingsTests(unittest.TestCase):
                 self.assertEqual(settings.configured_providers(call.call_args.kwargs['env']), [provider])
                 self.assertFalse(self.path.exists())
 
+    def test_connection_counts_a_reply_that_used_up_the_probe_budget(self):
+        from tutor_provider import TutorTruncated
+        with patch.object(settings, 'request_tutor', side_effect=TutorTruncated('cut')):
+            self.assertEqual(settings.command('test', self.data), 'connected')
+
 
 if __name__ == '__main__':
     unittest.main()

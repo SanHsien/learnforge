@@ -873,13 +873,13 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                 self.assertTrue(marker.exists(), 'parent did not spawn a descendant')
                 child_pid = int(marker.read_text())
                 before = subprocess.run(['tasklist', '/FI', f'PID eq {child_pid}', '/FO', 'CSV', '/NH'],
-                                        capture_output=True, text=True, timeout=10)
+                                        capture_output=True, text=True, errors='replace', timeout=10)
                 self.assertIn(f'"{child_pid}"', before.stdout, 'descendant exited before cleanup')
                 stop_process_tree(parent)
                 deadline = time.monotonic() + 5
                 while time.monotonic() < deadline:
                     result = subprocess.run(['tasklist', '/FI', f'PID eq {child_pid}', '/FO', 'CSV', '/NH'],
-                                            capture_output=True, text=True, timeout=10)
+                                            capture_output=True, text=True, errors='replace', timeout=10)
                     if f'"{child_pid}"' not in result.stdout:
                         break
                     time.sleep(.05)
@@ -911,7 +911,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                 stop_process_tree(parent)
                 parent.wait(timeout=10)
                 inspected = subprocess.run(['tasklist', '/FI', f'PID eq {descendant_pid}', '/FO', 'CSV', '/NH'],
-                                           capture_output=True, text=True, timeout=10)
+                                           capture_output=True, text=True, errors='replace', timeout=10)
                 self.assertNotIn(f'"{descendant_pid}"', inspected.stdout,
                                  'descendant survived cancellation')
             finally:

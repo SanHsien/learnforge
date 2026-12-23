@@ -6,7 +6,7 @@ import re
 import sys
 import tempfile
 
-from tutor_provider import PROVIDERS, TutorError, configured_providers, request_tutor
+from tutor_provider import PROVIDERS, TutorError, TutorTruncated, configured_providers, request_tutor
 
 FILE = Path(os.environ['LOCALAPPDATA']) / 'LearnForge' / 'tutor.dpapi'
 
@@ -73,7 +73,10 @@ def command(action, fields):
         return discover(provider, key)
     env = environment(provider, model, key)
     if action == 'test':
-        request_tutor(provider, 'Reply only with OK.', env=env, probe=True)
+        try:
+            request_tutor(provider, 'Reply only with OK.', env=env, probe=True)
+        except TutorTruncated:
+            pass  # The model answered; only the small probe budget ran out.
         return 'connected'
     encrypted = protect('\n'.join((provider, model, key)).encode('ascii'))
     FILE.parent.mkdir(parents=True, exist_ok=True)
