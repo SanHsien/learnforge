@@ -6,10 +6,13 @@
 
 ~~~sh
 install -d -m 0755 /opt/learnforge/server /etc/learnforge
-install -m 0755 server/purge-expired-epochs.sh server/maintenance-connection.sh /opt/learnforge/server/
+install -m 0755 server/purge-expired-epochs.sh server/maintenance-connection.sh server/notify-epoch-maintenance.sh /opt/learnforge/server/
 install -m 0644 deploy/systemd/learnforge-epoch-cleanup* /etc/systemd/system/
 if [ ! -e /etc/learnforge/epoch-maintenance.env ]; then
     install -m 0600 deploy/systemd/epoch-maintenance.env.example /etc/learnforge/epoch-maintenance.env
+fi
+if [ ! -e /etc/learnforge/epoch-alert.env ]; then
+    install -m 0600 deploy/systemd/epoch-alert.env.example /etc/learnforge/epoch-alert.env
 fi
 ~~~
 
@@ -28,8 +31,8 @@ systemctl list-timers learnforge-epoch-cleanup.timer
 
 ## 告警與復原
 
-1. 將 learnforge-epoch-cleanup-failure.service 的「LearnForge epoch cleanup failed」錯誤轉送值班通道。另監控批次警告及計時器停止，兩者可能不會觸發 OnFailure。
-2. 僅在隔離測試機依 server/test-epoch-systemd.sh 演練。暫停計時器，備份環境檔，將 LEARNFORGE_CLEANUP_MAX_BATCHES 暫設為 0，手動啟動服務應失敗。用下列指令比對事件時間與值班端收件紀錄。只有 journal 紀錄時，外部送達仍待驗收。
+1. 在 `/etc/learnforge/epoch-alert.env` 填入值班通道。`LEARNFORGE_ALERT_URL` 在清理失敗時收到 HTTPS POST，`LEARNFORGE_HEARTBEAT_URL` 在每次成功後收到。值班端須設定「超過兩小時沒收到成功訊號就告警」，計時器停止或主機失聯時才查得到。訊息只有固定文字，不含家庭資料。網址可能帶有憑證，檔案權限維持 0600。批次警告仍只寫入 journal，須另行監控。
+2. 僅在隔離測試機依 server/test-epoch-systemd.sh 演練。暫停計時器，備份環境檔，將 LEARNFORGE_CLEANUP_MAX_BATCHES 暫設為 0，手動啟動服務應失敗。用下列指令比對事件時間與值班端收件紀錄。清理失敗的紀錄一定會寫入 journal。外部送達失敗時，failure 服務會顯示失敗。
 
 ~~~sh
 journalctl -u learnforge-epoch-cleanup.service -u learnforge-epoch-cleanup-failure.service --since '10 minutes ago' --no-pager
@@ -40,4 +43,4 @@ journalctl -u learnforge-epoch-cleanup.service -u learnforge-epoch-cleanup-failu
 
 ## CI 復原演練
 
-僅在一次性 Linux runner 執行 `bash server/test-epoch-systemd.sh`。須先建立 learnforge_ci 測試資料庫及維護角色。腳本用空資料庫名稱觸發告警，再以臨時資料庫、Unix socket 與專用維護登入復原。只縮短測試計時器的排程，讓 systemd 自行啟動原服務。驗收要求過期紀錄刪除、有效紀錄保留且服務成功。此測試不涵蓋正式排程時間或外部值班通道。
+僅在一次性 Linux runner 執行 `bash server/test-epoch-systemd.sh`。須先建立 learnforge_ci 測試資料庫及維護角色。腳本用空資料庫名稱觸發告警，再以臨時資料庫、Unix socket 與專用維護登入復原。只縮短測試計時器的排程，讓 systemd 自行啟動原服務。驗收要求過期紀錄刪除、有效紀錄保留且服務成功。另以本機 HTTPS 接收端核對失敗告警與成功訊號均送達，憑證不受信任時拒絕送出且服務顯示失敗。此測試不涵蓋正式排程時間或實際值班服務。
