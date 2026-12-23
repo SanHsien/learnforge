@@ -49,7 +49,7 @@ def build():
                  'onnxruntime/datasets/logreg_iris.onnx', 'onnxruntime/datasets/mul_1.onnx',
                  'onnxruntime/datasets/sigmoid.onnx'):
         (APP / 'libraries' / name).unlink(missing_ok=True)
-    for name in subprocess.check_output(['git','ls-files','src','vendor','index.html','styles.css'], cwd=ROOT, text=True).splitlines():
+    for name in subprocess.check_output(['git','ls-files','src','vendor','index.html','styles.css','LICENSE'], cwd=ROOT, text=True).splitlines():
         (APP / name).parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(ROOT / name, APP / name)
     index = APP / 'index.html'

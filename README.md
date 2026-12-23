@@ -91,6 +91,10 @@ OpenAI 家教每次最多使用 4,096 個生成 token（含推理），連線測
 
 [路線圖](ROADMAP.md) · [審查證據](REVIEW.md) · [安全界線](SECURITY.md) · [架構](docs/ARCHITECTURE.md) · [更新紀錄](CHANGELOG.md) · [開發規則](AGENTS.md)
 
+## 授權
+
+LearnForge 自有程式碼與文件採用 [MIT 授權](LICENSE)。使用、修改與散布時請保留著作權及授權聲明。第三方元件仍依各自條款，見 [Windows 散布說明](windows/README.md#隨附元件)。
+
 ---
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/SanHsien) [![台灣贊助（綠界 ECPay）](https://img.shields.io/badge/%E5%8F%B0%E7%81%A3%E8%B4%8A%E5%8A%A9-%E7%B6%A0%E7%95%8C%20ECPay-2EA44F?style=for-the-badge)](https://p.ecpay.com.tw/C93537C)
