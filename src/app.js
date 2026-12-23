@@ -147,6 +147,7 @@ async function refreshWorkspace() {
     $('tutorMaterial').checked = false;
     $('tutorAttempts').checked = false;
     $('tutorProofMode').checked = false;
+    $('tutorHintLevel').value = '';
     resetAttempt();
     $('conceptForm').reset();
     $('questionForm').reset();
@@ -650,7 +651,14 @@ for (const id of ['tutorProvider', 'tutorMaterial', 'tutorAttempts']) {
   });
 }
 $('tutorHistoryConsent').addEventListener('change', resetTutorPreview);
-$('tutorProofMode').addEventListener('change', resetTutorPreview);
+$('tutorProofMode').addEventListener('change', () => {
+  if ($('tutorProofMode').checked) $('tutorHintLevel').value = '';
+  resetTutorPreview();
+});
+$('tutorHintLevel').addEventListener('change', () => {
+  if ($('tutorHintLevel').value) $('tutorProofMode').checked = false;
+  resetTutorPreview();
+});
 $('clearTutorHistory').addEventListener('click', () => {
   clearTutorHistory();
   resetTutorPreview();
@@ -724,7 +732,14 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   const proofInstructions = $('tutorProofMode').checked
     ? '\n\n完整證明模式：本次請提供完整證明。先列前提與待證結論。逐步寫出推論、等式及理由，套用定理時核對條件。最後用獨立方法檢查結論與邊界，說明檢查範圍。若有未證明的部分，明確指出。'
     : '';
-  const prompt = base + context + tutorQuestion(question) + proofInstructions;
+  const hintInstructions = {
+    '1': '方向提示。指出可以從哪個方向思考，不給答案或完整解法。',
+    '2': '概念提示。說明此題需要的關鍵概念與適用條件，留一個問題讓學習者作答。',
+    '3': '下一步提示。給出一個可操作的下一步，保留後續推導與答案給學習者。'
+  };
+  const hint = hintInstructions[$('tutorHintLevel').value];
+  const hintInstruction = hint ? '\n\n分級提示：本次只提供這一級提示。' + hint + ' 問完就停。' : '';
+  const prompt = base + context + tutorQuestion(question) + proofInstructions + hintInstruction;
   let apiAvailable = false;
   if (location.hostname === '127.0.0.1' && location.protocol === 'http:') {
     try {
