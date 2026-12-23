@@ -89,6 +89,7 @@ test('the visible question includes a proof check only when a question is presen
   assert.match(prompt, /第一步也要寫出依據.*適用的界與範圍/);
   assert.match(prompt, /逐式寫出代入數值.*原問題另建關係.*重加相同分項不算/);
   assert.match(prompt, /覆蓋全域.*特例不能代替.*截斷位置、誤差界/);
+  assert.match(prompt, /分別算出左右兩側.*列舉前逐項核對條件.*代換時保留符號與上下限/);
   assert.doesNotMatch(prompt, /可重算的界或特例/);
   assert.match(prompt, /反算原始已知量.*從定義逐一核對斷言.*原定義另取一條路徑.*只報小數不算驗算/);
   assert.match(tutorQuestion('問題'), /問題\n\n僅在要求完整解答或直接解題時（含各科計算）.*單未知數方程.*勿循環引用/);
