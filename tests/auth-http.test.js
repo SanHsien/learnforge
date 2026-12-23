@@ -461,3 +461,45 @@ test('oversized bodies receive 413 over a real connection and leave the server u
         await new Promise(resolve => server.close(resolve));
     }
 });
+
+test('unfinished logins cannot block others, and login cookies resist reuse and tampering', async () => {
+    const finished = [];
+    const identity = {
+        async begin() { return { url: new URL('https://issuer.example/authorize'), transaction: { verifier: 'private-verifier' } }; },
+        async finish(url, transaction, previous) { finished.push([transaction, previous]); return fresh; },
+    };
+    const make = (secret, maxUsedLogins) => createAuthHandler({ identity, data: {}, origin, csrfSecret: Buffer.alloc(32, secret), maxUsedLogins });
+    const call = async (handler, url, headers = {}) => {
+        const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end() {} };
+        await handler({ url, headers, method: 'GET' }, response);
+        return response;
+    };
+    const login = async handler => (await call(handler, '/auth/login')).headers['Set-Cookie'].split(';')[0];
+    const handler = make(1, 2);
+    const first = await login(handler);
+    for (let index = 0; index < 1500; index++) assert.equal((await call(handler, '/auth/login')).statusCode, 303);
+    assert.ok(!Buffer.from(first.split('=')[1], 'base64url').includes('private-verifier'));
+    assert.ok(first.length < 1024);
+    const callback = '/auth/callback?code=valid';
+    const last = first.at(-3) === 'A' ? 'B' : 'A';
+    assert.equal((await call(handler, callback, { cookie: first.slice(0, -3) + last + first.slice(-2) })).statusCode, 400);
+    assert.equal((await call(make(2), callback, { cookie: first })).statusCode, 400);
+    assert.equal((await call(handler, callback, { cookie: first })).statusCode, 303);
+    assert.equal((await call(handler, callback, { cookie: first })).statusCode, 400);
+    assert.deepEqual(finished, [[{ verifier: 'private-verifier' }, null]]);
+    // A full reuse list drops its oldest entry instead of refusing a new login.
+    for (let index = 0; index < 5; index++) {
+        const next = await login(handler);
+        assert.equal((await call(handler, callback, { cookie: next })).statusCode, 303);
+        assert.equal((await call(handler, callback, { cookie: next })).statusCode, 400);
+    }
+});
+
+test('expired login cookies are rejected', async t => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const { request } = fixture();
+    const start = await request('/auth/login', {});
+    const cookie = start.headers['Set-Cookie'].split(';')[0];
+    t.mock.timers.tick(300 * 1000);
+    assert.equal((await request('/auth/callback?code=valid', { cookie })).statusCode, 400);
+});

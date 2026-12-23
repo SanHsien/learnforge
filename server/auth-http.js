@@ -1,16 +1,37 @@
 import { prepareFullBackup, FULL_BACKUP_MAX_BYTES, validateSyncScope } from '../src/backup-validation.js';
-import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createCipheriv, createDecipheriv, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 import { IdentityStorageError, sessionDigest } from './identity.js';
 
 const SESSION = '__Host-learnforge-session';
 const LOGIN = '__Host-learnforge-login';
 const TTL = 300;
 const cookie = (name, value, age) => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
-const token = () => randomBytes(32).toString('base64url');
-function readCookie(req, name) {
+function readCookie(req, name, pattern = /^[A-Za-z0-9_-]{43}$/) {
     const matches = (req.headers.cookie ?? '').split(';').map(x => x.trim()).filter(x => x.startsWith(`${name}=`));
     const value = matches.length === 1 ? matches[0].slice(name.length + 1) : '';
-    return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
+    return pattern.test(value) ? value : null;
+}
+
+// The browser carries its own encrypted login transaction, so unfinished logins
+// use no server memory and cannot exhaust a shared limit.
+function createLoginSeal(secret) {
+    const key = Buffer.from(hkdfSync('sha256', secret, '', 'learnforge-login-v1', 32));
+    return {
+        seal(value) {
+            const iv = randomBytes(12);
+            const cipher = createCipheriv('aes-256-gcm', key, iv);
+            const body = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()]);
+            return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+        },
+        open(text) {
+            try {
+                const raw = Buffer.from(text, 'base64url');
+                const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12), { authTagLength: 16 });
+                decipher.setAuthTag(raw.subarray(12, 28));
+                return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8'));
+            } catch { return null; }
+        },
+    };
 }
 
 // Discard, without storing, a bounded remainder so the client can finish sending
@@ -30,11 +51,24 @@ async function readBody(req, limit) {
     return size > limit ? null : Buffer.concat(chunks);
 }
 
-export function createAuthHandler({ identity, data, origin, csrfSecret, maxPending = 1000 }) {
+export function createAuthHandler({ identity, data, origin, csrfSecret, maxUsedLogins = 10000 }) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !Buffer.isBuffer(csrfSecret) || csrfSecret.length < 32) {
         throw new Error('HTTPS origin and a 32-byte CSRF secret are required');
     }
-    const pending = new Map();
+    const loginSeal = createLoginSeal(csrfSecret);
+    // Only completed callbacks are remembered. Evicting the oldest entry is safe:
+    // the provider also rejects a reused authorization code.
+    const usedLogins = new Map();
+    const claimLogin = entry => {
+        for (const [id, expires] of usedLogins) {
+            if (expires > Date.now() && usedLogins.size < maxUsedLogins) break;
+            usedLogins.delete(id);
+        }
+        if (usedLogins.has(entry.id)) return false;
+        usedLogins.set(entry.id, entry.expires);
+        return true;
+    };
+    const sessionTag = session => session && sessionDigest(session).toString('base64url');
     const csrf = session => createHmac('sha256', csrfSecret).update(session).digest('base64url');
     const send = (res, status, body = '') => { res.statusCode = status; res.end(body); };
     const refuseBody = res => { res.setHeader('Connection', 'close'); return send(res, 413); };
@@ -47,32 +81,27 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
             if (url.origin !== origin) return send(res, 400);
             const session = readCookie(req, SESSION);
             if (req.method === 'GET' && url.pathname === '/auth/login') {
-                for (const [id, entry] of pending) if (entry.expires <= Date.now()) pending.delete(id);
-                if (pending.size >= maxPending) return send(res, 503);
-                let predecessor = session;
+                let replaces = false;
                 if (session) {
-                    try { if (!await data.read(session)) predecessor = null; }
+                    try { replaces = Boolean(await data.read(session)); }
                     catch { return send(res, 503); }
                 }
-                if (pending.size >= maxPending) return send(res, 503);
-                const id = token();
-                const previous = readCookie(req, LOGIN);
-                if (previous) pending.delete(previous);
-                const entry = { expires: Date.now() + TTL * 1000, predecessor, browserSession: session };
-                pending.set(id, entry);
-                try { Object.assign(entry, await identity.begin()); } catch (error) { pending.delete(id); throw error; }
-                res.setHeader('Set-Cookie', cookie(LOGIN, id, TTL));
-                res.setHeader('Location', entry.url.href);
+                const { url: destination, transaction } = await identity.begin();
+                const sealed = loginSeal.seal({
+                    id: randomBytes(16).toString('base64url'), expires: Date.now() + TTL * 1000,
+                    transaction, replaces, session: sessionTag(session),
+                });
+                res.setHeader('Set-Cookie', cookie(LOGIN, sealed, TTL));
+                res.setHeader('Location', destination.href);
                 return send(res, 303);
             }
             if (req.method === 'GET' && url.pathname === '/auth/callback') {
-                const id = readCookie(req, LOGIN);
-                const entry = pending.get(id);
-                pending.delete(id);
+                const sealed = readCookie(req, LOGIN, /^[A-Za-z0-9_-]{40,2048}$/);
+                const entry = sealed && loginSeal.open(sealed);
                 res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
-                if (!entry?.transaction || entry.expires <= Date.now()) return send(res, 400);
-                if (session !== entry.browserSession) return send(res, 400);
-                const fresh = await identity.finish(url.href, entry.transaction, entry.predecessor);
+                if (!entry?.transaction || entry.expires <= Date.now() || !claimLogin(entry)) return send(res, 400);
+                if (sessionTag(session) !== entry.session) return send(res, 400);
+                const fresh = await identity.finish(url.href, entry.transaction, entry.replaces ? session : null);
                 sessionDigest(fresh);
                 res.setHeader('Set-Cookie', [cookie(LOGIN, '', 0), cookie(SESSION, fresh, 28800)]);
                 res.setHeader('Location', '/?mode=cloud');

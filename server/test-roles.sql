@@ -94,7 +94,8 @@ BEGIN
             RAISE EXCEPTION 'Unexpected identity backend permission: %', routine;
         END IF;
         IF has_function_privilege('learnforge_epoch_maintenance', routine, 'EXECUTE')
-           AND routine <> 'learnforge.purge_expired_sync_epochs(integer)'::regprocedure THEN
+           AND routine NOT IN ('learnforge.purge_expired_sync_epochs(integer)'::regprocedure,
+                               'learnforge.purge_expired_sessions(integer)'::regprocedure) THEN
             RAISE EXCEPTION 'Unexpected epoch maintenance permission: %', routine;
         END IF;
     END LOOP;

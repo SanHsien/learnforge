@@ -138,4 +138,51 @@ BEGIN
     THEN RAISE EXCEPTION 'Audit or privilege boundary failed'; END IF;
 END
 $$;
+-- A revoked member can return only through a new invitation, with only its new scope.
+INSERT INTO learnforge.sessions(token_digest,account_id,expires_at) VALUES
+ (decode(repeat('14',32),'hex'),'10000000-0000-0000-0000-000000000012',now()+interval '1 hour');
+SELECT set_config('test.home',m.household_id::text,true) FROM learnforge.memberships m
+WHERE m.account_id='10000000-0000-0000-0000-000000000011';
+SELECT set_config('test.old_learner',learner_id::text,true) FROM learnforge.membership_invitations
+WHERE accepted_at IS NOT NULL AND household_id=current_setting('test.home')::uuid;
+SELECT set_config('test.new_learner',id::text,true) FROM learnforge.learners
+WHERE household_id=current_setting('test.home')::uuid AND id<>current_setting('test.old_learner')::uuid;
+SET LOCAL ROLE learnforge_app;
+DO $$
+DECLARE
+    home uuid := current_setting('test.home')::uuid;
+    old_learner uuid := current_setting('test.old_learner')::uuid;
+    new_learner uuid := current_setting('test.new_learner')::uuid;
+    member uuid := '10000000-0000-0000-0000-000000000012';
+    invitation uuid;
+BEGIN
+    PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
+    IF learnforge.set_guardian_assignment(home,member,new_learner,true) IS DISTINCT FROM 'forbidden'
+    THEN RAISE EXCEPTION 'Revoked member was assigned without an invitation'; END IF;
+    invitation := learnforge.invite_member(home,member,'learner',new_learner);
+    IF invitation IS NULL THEN RAISE EXCEPTION 'Revoked member cannot be invited again'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('14',32),true);
+    IF jsonb_array_length(learnforge.read_account()->'households') <> 0
+       OR EXISTS (SELECT 1 FROM learnforge.learners WHERE household_id=home)
+    THEN RAISE EXCEPTION 'Pending invitation restored access'; END IF;
+    IF learnforge.accept_invitation(invitation) IS DISTINCT FROM 'created'
+       OR learnforge.accept_invitation(invitation) IS DISTINCT FROM 'forbidden'
+    THEN RAISE EXCEPTION 'Repeat acceptance failed'; END IF;
+    IF learnforge.read_account()->'households'->0->>'role' IS DISTINCT FROM 'learner'
+       OR NOT EXISTS (SELECT 1 FROM learnforge.learners WHERE id=new_learner)
+       OR EXISTS (SELECT 1 FROM learnforge.learners WHERE id=old_learner)
+    THEN RAISE EXCEPTION 'Returning member kept old access or role'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('12',32),true);
+    IF learnforge.read_account() IS NOT NULL THEN RAISE EXCEPTION 'Old session revived'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
+    IF learnforge.invite_member(home,member,'guardian',old_learner) IS NOT NULL
+    THEN RAISE EXCEPTION 'Active member was invited again'; END IF;
+    IF learnforge.revoke_membership(home,member) IS DISTINCT FROM 'revoked'
+    THEN RAISE EXCEPTION 'Returning member cannot be revoked'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('14',32),true);
+    IF learnforge.read_account() IS NOT NULL OR EXISTS (SELECT 1 FROM learnforge.learners WHERE household_id=home)
+    THEN RAISE EXCEPTION 'Second revocation left access'; END IF;
+END
+$$;
+RESET ROLE;
 ROLLBACK;
