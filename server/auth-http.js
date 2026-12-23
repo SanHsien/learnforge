@@ -13,6 +13,23 @@ function readCookie(req, name) {
     return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 }
 
+// Discard, without storing, a bounded remainder so the client can finish sending
+// and read the 413 response instead of seeing a connection reset.
+const MAX_DISCARDED_BYTES = 64 * 1024 * 1024;
+async function readBody(req, limit) {
+    let chunks = [];
+    let size = 0;
+    for await (const chunk of req.iterator?.({ destroyOnReturn: false }) ?? req) {
+        size += Buffer.byteLength(chunk);
+        if (size <= limit) chunks.push(Buffer.from(chunk));
+        else {
+            chunks = [];
+            if (size > limit + MAX_DISCARDED_BYTES) break;
+        }
+    }
+    return size > limit ? null : Buffer.concat(chunks);
+}
+
 export function createAuthHandler({ identity, data, origin, csrfSecret, maxPending = 1000 }) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !Buffer.isBuffer(csrfSecret) || csrfSecret.length < 32) {
         throw new Error('HTTPS origin and a 32-byte CSRF secret are required');
@@ -20,6 +37,7 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
     const pending = new Map();
     const csrf = session => createHmac('sha256', csrfSecret).update(session).digest('base64url');
     const send = (res, status, body = '') => { res.statusCode = status; res.end(body); };
+    const refuseBody = res => { res.setHeader('Connection', 'close'); return send(res, 413); };
     return async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         res.setHeader('Referrer-Policy', 'no-referrer');
@@ -106,16 +124,11 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                     !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
                 if (url.search || !scopePath.slice(1).every(id => uuid.test(id))) return send(res, 400);
                 if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return send(res, 415);
-                const chunks = [];
-                let size = 0;
-                for await (const chunk of req) {
-                    size += Buffer.byteLength(chunk);
-                    if (size > 1024) return send(res, 413);
-                    chunks.push(Buffer.from(chunk));
-                }
+                const raw = await readBody(req, 1024);
+                if (!raw) return refuseBody(res);
                 let body;
                 try {
-                    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+                    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
                     if (!body || typeof body !== 'object' || Array.isArray(body) ||
                         Object.keys(body).length !== 1 || !Number.isSafeInteger(body.expectedRevision) ||
                         body.expectedRevision < 0) return send(res, 400);
@@ -148,16 +161,11 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                     if (scope?.status === 'not_found') return send(res, 404);
                     if (scope?.status !== 'ok') return send(res, 503);
                 } catch { return send(res, 503); }
-                const chunks = [];
-                let size = 0;
-                for await (const chunk of req) {
-                    size += Buffer.byteLength(chunk);
-                    if (size > FULL_BACKUP_MAX_BYTES) return send(res, 413);
-                    chunks.push(Buffer.from(chunk));
-                }
+                const raw = await readBody(req, FULL_BACKUP_MAX_BYTES);
+                if (!raw) return refuseBody(res);
                 let body, payload;
                 try {
-                    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+                    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
                     if (!body || typeof body !== 'object' || Array.isArray(body) ||
                         Object.keys(body).length !== 4 || typeof body.epoch !== 'string' || !uuid.test(body.epoch) ||
                         typeof body.operationId !== 'string' ||
@@ -212,15 +220,10 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                         if (!account) return send(res, 401);
                         if (!account.households.some(home => home.id === importPath[1].toLowerCase() && home.role === 'owner')) return send(res, 403);
                     } catch { return send(res, 503); }
-                    const chunks = [];
-                    let size = 0;
-                    for await (const chunk of req) {
-                        size += Buffer.byteLength(chunk);
-                        if (size > FULL_BACKUP_MAX_BYTES) return send(res, 413);
-                        chunks.push(Buffer.from(chunk));
-                    }
+                    const raw = await readBody(req, FULL_BACKUP_MAX_BYTES);
+                    if (!raw) return refuseBody(res);
                     let groups;
-                    try { groups = await prepareFullBackup(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks)))); }
+                    try { groups = await prepareFullBackup(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(raw))); }
                     catch { return send(res, 400); }
                     let result;
                     try { result = await data.importHousehold(session, importPath[1], groups); }
@@ -234,14 +237,9 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 let body;
                 if (invitePath) {
                     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 415);
-                    const chunks = [];
-                    let size = 0;
-                    for await (const chunk of req) {
-                        size += Buffer.byteLength(chunk);
-                        if (size > 4096) return send(res, 413);
-                        chunks.push(Buffer.from(chunk));
-                    }
-                    try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+                    const raw = await readBody(req, 4096);
+                    if (!raw) return refuseBody(res);
+                    try { body = JSON.parse(raw.toString('utf8')); }
                     catch { return send(res, 400); }
                     if (!body || typeof body !== 'object' || Array.isArray(body) ||
                         Object.keys(body).length !== 3 || typeof body.accountId !== 'string' ||

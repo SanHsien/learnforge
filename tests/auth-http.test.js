@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer, request as httpRequest } from 'node:http';
 import { createAuthHandler } from '../server/auth-http.js';
 import { IdentityStorageError } from '../server/identity.js';
 
@@ -415,5 +416,48 @@ test('household encryption migration is owner-only and CSRF protected', async ()
     for (const [result, status] of [['unauthenticated', 401], ['forbidden', 403], ['unexpected', 503], ['error', 503]]) {
         outcome = result;
         assert.equal((await request(path, headers)).statusCode, status);
+    }
+});
+
+test('oversized bodies receive 413 over a real connection and leave the server usable', async () => {
+    const home = '00000000-0000-4000-8000-000000000001';
+    const writes = [];
+    const data = {
+        async read() { return {}; },
+        async readAccount() { return { households: [{ id: home, role: 'owner' }] }; },
+        async readScope() { return { status: 'ok' }; },
+        async deleteSubject(...args) { writes.push(args); return { status: 'deleted' }; },
+        async importHousehold(...args) { writes.push(args); },
+        async inviteMember(...args) { writes.push(args); },
+        async syncScope(...args) { writes.push(args); },
+    };
+    const server = createServer(createAuthHandler({ identity: {}, data, origin, csrfSecret: Buffer.alloc(32, 1) }));
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const call = (path, method, headers, body) => new Promise((resolve, reject) => {
+        const outgoing = httpRequest({ host: '127.0.0.1', port: server.address().port, path, method,
+            headers: { ...headers, 'content-length': Buffer.byteLength(body ?? '') } }, response => {
+            let text = '';
+            response.on('data', chunk => { text += chunk; });
+            response.on('end', () => resolve({ status: response.statusCode, text }));
+        });
+        outgoing.on('error', reject);
+        outgoing.end(body);
+    });
+    try {
+        const csrf = JSON.parse((await call('/auth/csrf', 'GET', { cookie: sessionCookie })).text).csrfToken;
+        const headers = { cookie: sessionCookie, origin, 'x-csrf-token': csrf, 'content-type': 'application/json' };
+        const scope = `/api/households/${home}/learners/${home}/subjects/${home}/data`;
+        const large = Buffer.alloc(34 * 1024 * 1024, 32);
+        for (const [path, method, body] of [
+            [scope, 'DELETE', Buffer.alloc(300000, 32)], [scope, 'POST', large],
+            [`/api/households/${home}/import`, 'POST', large],
+            [`/api/households/${home}/invitations`, 'POST', Buffer.alloc(300000, 32)],
+        ]) assert.equal((await call(path, method, headers, body)).status, 413, `${method} ${path}`);
+        assert.deepEqual(writes, []);
+        assert.equal((await call(scope, 'DELETE', headers, JSON.stringify({ expectedRevision: 0 }))).status, 204);
+        assert.equal(writes.length, 1);
+    } finally {
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
     }
 });

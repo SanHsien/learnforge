@@ -1,0 +1,70 @@
+name: Vault cross-host recovery
+
+# Two hosted runners act as separate machines. All keys and data are synthetic and disposable.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/vault-cross-host.yml
+      - server/test-vault-cross-host.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vault-cross-host-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create a snapshot and three separate key shares
+        run: timeout 300 bash server/test-vault-cross-host.sh backup "$RUNNER_TEMP/handover"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-vault-snapshot
+          path: ${{ runner.temp }}/handover/snapshot
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-custodian-1
+          path: ${{ runner.temp }}/handover/custodian-1
+          if-no-files-found: error
+          retention-days: 1
+      # Custodian 2 stays unavailable: its share never leaves the first host.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: synthetic-custodian-3
+          path: ${{ runner.temp }}/handover/custodian-3
+          if-no-files-found: error
+          retention-days: 1
+
+  recovery-host:
+    needs: backup-host
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-vault-snapshot
+          path: ${{ runner.temp }}/handover/snapshot
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-custodian-1
+          path: ${{ runner.temp }}/handover/custodian-1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: synthetic-custodian-3
+          path: ${{ runner.temp }}/handover/custodian-3
+      - name: Restore and decrypt old key versions
+        run: timeout 300 bash server/test-vault-cross-host.sh restore "$RUNNER_TEMP/handover"

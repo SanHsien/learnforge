@@ -10,7 +10,10 @@ User=learnforge-maintenance
 Group=learnforge-maintenance
 WorkingDirectory=/opt/learnforge
 EnvironmentFile=/etc/learnforge/epoch-maintenance.env
+EnvironmentFile=-/etc/learnforge/epoch-alert.env
 ExecStart=/usr/bin/bash /opt/learnforge/server/purge-expired-epochs.sh
+# A lost heartbeat must not turn a successful cleanup into a failure.
+ExecStartPost=-/usr/bin/bash /opt/learnforge/server/notify-epoch-maintenance.sh success
 TimeoutStartSec=8min
 NoNewPrivileges=yes
 PrivateTmp=yes

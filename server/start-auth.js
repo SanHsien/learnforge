@@ -8,6 +8,9 @@ import { createFamilyEnvelope } from './family-envelope.js';
 import { createVaultKms } from './vault-kms.js';
 import { createDeploymentAdmission, requireDeploymentAdmission } from './deployment-admission.js';
 
+// A 32 MiB household backup needs about 2.3 Mbit/s to arrive within this limit.
+const REQUEST_TIMEOUT_MS = 120000;
+
 const required = name => {
     const value = process.env[name];
     if (!value) throw new Error(`Missing ${name}`);
@@ -56,7 +59,7 @@ async function main() {
         });
         const handler = createAuthHandler({ identity, data: createDataAccess(appPool, { familyEnvelope, beforeCommit: client => revalidate({ transaction: { client, kind: 'app' } }) }), origin, csrfSecret: Buffer.from(secret, 'hex') });
         const server = createServer(requireDeploymentAdmission(handler, revalidate));
-        server.requestTimeout = 15000;
+        server.requestTimeout = REQUEST_TIMEOUT_MS;
         server.headersTimeout = 10000;
         await new Promise((resolve, reject) => {
             server.once('error', reject);
