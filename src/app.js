@@ -611,6 +611,7 @@ function clearTutorHistory() {
   $('tutorHistoryConsent').checked = false;
   renderTutorHistory();
   $('tutorAnswer').textContent = '';
+  $('manualTutorAnswer').value = '';
   $('expandTutorStep').disabled = true;
   $('explainTutorStep').disabled = true;
   $('tutorStepStatus').textContent = '';
@@ -627,6 +628,16 @@ function renderTutorHistory() {
     item.textContent = '提問：' + turn.question + '\n回覆：' + turn.answer;
     history.append(item);
   }
+}
+
+function showTutorAnswer(question, answer) {
+  tutorHistory = [...tutorHistory, {question, answer}].slice(-4);
+  renderTutorHistory();
+  $('tutorHistoryConsent').checked = false;
+  $('tutorAnswer').textContent = answer;
+  $('expandTutorStep').disabled = false;
+  $('explainTutorStep').disabled = false;
+  $('tutorStepStatus').textContent = '';
 }
 const tutorProviderIds = {ChatGPT: 'openai', Gemini: 'google', Claude: 'anthropic'};
 
@@ -662,6 +673,26 @@ $('tutorHintLevel').addEventListener('change', () => {
 $('clearTutorHistory').addEventListener('click', () => {
   clearTutorHistory();
   resetTutorPreview();
+});
+
+$('useManualTutorAnswer').addEventListener('click', () => {
+  if (tutorController) {
+    $('tutorStatus').textContent = '請等目前的家教回覆完成。';
+    return;
+  }
+  if (!$('tutorProvider').value) {
+    $('tutorStatus').textContent = '請先選擇家教平台。';
+    return;
+  }
+  const answer = $('manualTutorAnswer').value.trim();
+  if (!answer || answer.length > $('manualTutorAnswer').maxLength) {
+    $('tutorStatus').textContent = '請貼上回覆，並確認長度符合上限。';
+    return;
+  }
+  resetTutorPreview();
+  showTutorAnswer($('tutorQuestion').value.trim(), answer);
+  $('manualTutorAnswer').value = '';
+  $('tutorStatus').textContent = '已載入貼上的回覆，可選取步驟繼續提問。';
 });
 
 $('tutorQuestion').addEventListener('input', resetTutorPreview);
@@ -733,9 +764,9 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
     ? '\n\n完整證明模式：本次請提供完整證明。先列前提與待證結論。逐步寫出推論、等式及理由，套用定理時核對條件。最後用獨立方法檢查結論與邊界，說明檢查範圍。若有未證明的部分，明確指出。'
     : '';
   const hintInstructions = {
-    '1': '方向提示。指出可以從哪個方向思考，不給答案或完整解法。',
-    '2': '概念提示。說明此題需要的關鍵概念與適用條件，留一個問題讓學習者作答。',
-    '3': '下一步提示。給出一個可操作的下一步，保留後續推導與答案給學習者。'
+    '1': '方向提示。只指出思考方向，不列公式、代入或具體運算。',
+    '2': '概念提示。說明關鍵概念、公式與適用條件，暫不代入題目數值。',
+    '3': '下一步提示。給出單一步驟的算式或部分推論，留後續推導與答案給學習者。'
   };
   const hint = hintInstructions[$('tutorHintLevel').value];
   const hintInstruction = hint ? '\n\n分級提示：本次只提供這一級提示。' + hint + ' 問完就停。' : '';
@@ -811,13 +842,7 @@ $('sendTutor').addEventListener('click', async () => {
     }
     const {answer} = await response.json();
     if (!current()) return;
-    tutorHistory = [...tutorHistory, {question: preview.question, answer}].slice(-4);
-    renderTutorHistory();
-    $('tutorHistoryConsent').checked = false;
-    $('tutorAnswer').textContent = answer;
-    $('expandTutorStep').disabled = false;
-    $('explainTutorStep').disabled = false;
-    $('tutorStepStatus').textContent = '';
+    showTutorAnswer(preview.question, answer);
     $('tutorStatus').textContent = '已收到回覆。AI 內容仍需查證。';
   } catch (error) {
     if (current() && error.name !== 'AbortError') $('tutorStatus').textContent = '家教 API 無法完成本次請求。';
