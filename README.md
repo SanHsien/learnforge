@@ -93,7 +93,7 @@ OpenAI 家教每次最多使用 4,096 個生成 token（含推理），連線測
 
 ## 授權
 
-LearnForge 自有程式碼與文件採用 [MIT 授權](LICENSE)。使用、修改與散布時請保留著作權及授權聲明。第三方元件仍依各自條款，見 [Windows 散布說明](windows/README.md#隨附元件)。
+目前 main 的 LearnForge 自有程式碼與文件採用 [MIT 授權](LICENSE)。使用、修改與散布時請保留著作權及授權聲明。後續 Windows 建置會附上 LICENSE；既有 v0.1.11 成品維持原樣。第三方元件仍依各自條款，見 [Windows 散布說明](windows/README.md#隨附元件)。
 
 ---
 

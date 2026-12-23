@@ -1,6 +1,6 @@
 # LearnForge 路線圖
 
-2026-12-22 更新。P0 單機原型與 P1 安全補驗收已在[限定範圍](docs/ACCEPTANCE.md)結案。P2 題庫、複習與完整備份已交付。P3、P4 的[驗收證據](REVIEW.md)只適用於已測環境。
+2026-12-23 更新。P0 單機原型與 P1 安全補驗收已在[限定範圍](docs/ACCEPTANCE.md)結案。P2 題庫、複習與完整備份已交付。P3、P4 的[驗收證據](REVIEW.md)只適用於已測環境。
 
 ## P5｜Windows Only 桌面交付
 
