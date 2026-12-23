@@ -610,6 +610,7 @@ function clearTutorHistory() {
   renderTutorHistory();
   $('tutorAnswer').textContent = '';
   $('expandTutorStep').disabled = true;
+  $('explainTutorStep').disabled = true;
   $('tutorStepStatus').textContent = '';
 }
 
@@ -655,7 +656,7 @@ $('clearTutorHistory').addEventListener('click', () => {
 
 $('tutorQuestion').addEventListener('input', resetTutorPreview);
 
-$('expandTutorStep').addEventListener('click', () => {
+function prepareTutorStepQuestion(instruction) {
   const status = $('tutorStepStatus');
   const answer = $('tutorAnswer');
   const selection = window.getSelection();
@@ -675,7 +676,7 @@ $('expandTutorStep').addEventListener('click', () => {
   const question = $('tutorQuestion');
   const draft = question.value.trim();
   const previousQuestion = tutorHistory.at(-1)?.question;
-  const request = '請展開以下步驟，列出中間等式、每一步的操作與理由：\n' + step;
+  const request = instruction + '\n' + step;
   const nextQuestion = draft && draft !== previousQuestion ? draft + '\n\n' + request : request;
   if (nextQuestion.length > question.maxLength) {
     status.textContent = '提問太長，請縮短草稿或選取較短的步驟。';
@@ -685,9 +686,15 @@ $('expandTutorStep').addEventListener('click', () => {
   resetTutorPreview();
   question.focus();
   status.textContent = '已填入本次提問，請檢查後預覽。';
-});
+}
 
-$('expandTutorStep').addEventListener('mousedown', event => event.preventDefault());
+for (const [buttonId, instruction] of [
+  ['expandTutorStep', '請展開以下步驟，列出中間等式、每一步的操作與理由：'],
+  ['explainTutorStep', '請解釋以下步驟為什麼成立，說明使用的公式、適用條件與選用理由：']
+]) {
+  $(buttonId).addEventListener('click', () => prepareTutorStepQuestion(instruction));
+  $(buttonId).addEventListener('mousedown', event => event.preventDefault());
+}
 
 $('tutorConsent').addEventListener('change', () => {
   const disabled = !tutorPreviewScope || !$('tutorConsent').checked;
@@ -789,6 +796,7 @@ $('sendTutor').addEventListener('click', async () => {
     $('tutorHistoryConsent').checked = false;
     $('tutorAnswer').textContent = answer;
     $('expandTutorStep').disabled = false;
+    $('explainTutorStep').disabled = false;
     $('tutorStepStatus').textContent = '';
     $('tutorStatus').textContent = '已收到回覆。AI 內容仍需查證。';
   } catch (error) {
