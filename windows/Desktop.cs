@@ -151,6 +151,9 @@ sealed class Desktop : Form {
                 if (!closing && IsHandleCreated) BeginInvoke((Action)delegate { if (!closing) Fail(); });
             };
             server.EnableRaisingEvents = true;
+            // Versions before 0.1.13 let the browser reuse their scripts after an upgrade. Learning data is not in this cache.
+            await web.CallDevToolsProtocolMethodAsync("Network.clearBrowserCache", "{}");
+            if (closing) return;
             web.Navigate(Origin);
         } catch (Exception) { if (!closing) Fail(); }
     }

@@ -339,6 +339,8 @@ class Handler(SimpleHTTPRequestHandler):
                 or candidate.suffix.lower() not in {'.js', '.mjs', '.wasm', '.gz', '.json'}):
             return self.send_error(404)
         self._static = True
+        # An upgrade may install files with older timestamps than the cached ones.
+        del self.headers['If-Modified-Since']
         if self.command == 'HEAD':
             return super().do_HEAD()
         return super().do_GET()

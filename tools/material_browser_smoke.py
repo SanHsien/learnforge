@@ -84,9 +84,9 @@ def run():
             expect(page.locator('#materialOrigin')).to_contain_text('版本 1')
             assert not page.evaluate(blocked), 'saved material still blocks closing'
 
-            # An upgraded module replaces the cached one on the next start.
+            # An upgraded module replaces the cached one on the next start, even with an older timestamp.
             module.write_text(module.read_text(encoding='utf-8') + '\nwindow.upgraded = true;\n', encoding='utf-8')
-            recent = old + 86400
+            recent = old - 86400
             os.utime(module, (recent, recent))
             again = page.context.new_page()
             again.goto(f'http://127.0.0.1:{server.server_port}/')
