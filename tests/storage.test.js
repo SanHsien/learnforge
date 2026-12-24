@@ -111,7 +111,8 @@ test('並行更新同科教材仍逐次增加版本且跨人寫入拒絕', async
     saveMaterial(owner.id, subject.id, '版本 C')
   ]);
   assert.equal((await getSubject(subject.id)).materialVersion, 3);
-  await assert.rejects(() => saveMaterial(other.id, subject.id, '越權內容'), /資料庫交易中止|不屬於/);
+  await assert.rejects(() => saveMaterial(other.id, subject.id, '越權內容'), /不屬於/);
+  await assert.rejects(() => addQuestion(subject.learnerId, subject.id, 'missing', '題目', 'recall'), /所屬知識點無效/);
   assert.equal((await getSubject(subject.id)).materialVersion, 3);
 });
 

@@ -16,7 +16,7 @@ sealed class Desktop : Form {
     readonly MenuStrip bar = new MenuStrip();
     readonly bool test;
     Process server;
-    bool closing, busy;
+    bool closing, busy, discard, asking;
 
     [STAThread]
     static int Main(string[] args) {
@@ -190,6 +190,7 @@ sealed class Desktop : Form {
     }
 
     void Fail() {
+        discard = true;
         Environment.ExitCode = 1;
         if (!test) MessageBox.Show("啟動失敗。請確認 WebView2 已安裝、4173 埠未被使用，且模型檔案完整。");
         Close();
@@ -204,8 +205,29 @@ sealed class Desktop : Form {
         server = null;
     }
 
+    async void ConfirmClose() {
+        asking = true;
+        bool unsaved = false;
+        try {
+            var check = view.CoreWebView2.ExecuteScriptAsync("!window.dispatchEvent(new Event('beforeunload', {cancelable: true}))");
+            unsaved = await Task.WhenAny(check, Task.Delay(2000)) == check && await check == "true";
+        } catch (Exception) { }
+        asking = false;
+        if (unsaved && MessageBox.Show(this, "教材有尚未儲存的內容，關閉後會遺失。仍要關閉嗎？", "LearnForge",
+            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        discard = true;
+        Close();
+    }
+
     protected override void OnFormClosing(FormClosingEventArgs e) {
-        if (busy) { e.Cancel = true; return; }
+        if (busy || (asking && !discard)) { e.Cancel = true; return; }
+        // Only the user's own close can wait for an answer; Windows shutdown cannot.
+        if (!test && !discard && e.CloseReason == CloseReason.UserClosing && server != null && !server.HasExited
+            && !view.IsDisposed && view.CoreWebView2 != null) {
+            e.Cancel = true;
+            ConfirmClose();
+            return;
+        }
         closing = true;
         view.Dispose();
         StopServer();

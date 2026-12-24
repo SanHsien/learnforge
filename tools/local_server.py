@@ -277,6 +277,12 @@ class Handler(SimpleHTTPRequestHandler):
         return (host == f'127.0.0.1:{self.server.server_port}' and same_site
                 and secrets.compare_digest(self.headers.get('X-Local-Token', ''), self.server.token))
 
+    def end_headers(self):
+        # Without this a browser may reuse modules from before an upgrade.
+        if getattr(self, '_static', False):
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
+
     def _json(self, status, value):
         payload = json.dumps(value, ensure_ascii=False).encode('utf-8')
         try:
@@ -326,6 +332,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith(('/src/', '/vendor/')) and (candidate.relative_to(ROOT).parts[0] != path.split('/')[1]
                 or candidate.suffix.lower() not in {'.js', '.mjs', '.wasm', '.gz', '.json'}):
             return self.send_error(404)
+        self._static = True
         if self.command == 'HEAD':
             return super().do_HEAD()
         return super().do_GET()

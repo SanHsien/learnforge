@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import sys
+import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -80,6 +82,19 @@ def extract_engine(root, destination, files=None):
             wheel.extractall(destination)
 
 
+def remove_stale_runtimes():
+    """Delete unpacked components left by a crash; a running copy keeps its files open."""
+    for path in STATE.iterdir():
+        if not re.fullmatch(r'tmp[a-z0-9_]{8}(?:\.old)?', path.name) or not path.is_dir() or path.is_symlink() or path.is_junction():
+            continue
+        try:
+            # Windows refuses to rename a directory whose DLLs are still loaded.
+            stale = path if path.suffix else path.rename(path.with_name(path.name + '.old'))
+        except OSError:
+            continue
+        shutil.rmtree(stale, ignore_errors=True)
+
+
 def launch():
     # The server loads NumPy DLLs. Remove the private directory only after it exits.
     with tempfile.TemporaryDirectory(dir=STATE) as folder:
@@ -138,4 +153,5 @@ if __name__ == '__main__':
         manage(*sys.argv[1:])
     else:
         STATE.mkdir(parents=True, exist_ok=True)
+        remove_stale_runtimes()
         launch()

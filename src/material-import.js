@@ -48,14 +48,35 @@ const FORMATS = {
 const IMAGE_TYPES = {png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp'};
 const MEDIA_TYPES = {mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', mp4: 'video/mp4', webm: 'video/webm'};
 
-// Extract plain subtitle text without generating HTML or retaining angle brackets.
-function subtitlePlainText(line) {
+const SUBTITLE_TAG = /^(?:\/?(?:(?:i|b|u|s|c|em|strong|ruby|rt)(?:\.\S+)?|(?:v|lang|font)(?:[.\s][^]*)?)|(?:\d{2,}:)?[0-5]\d:[0-5]\d\.\d{3})$/i;
+const VTT_ENTITIES = {amp: '&', lt: '<', gt: '>', nbsp: ' ', lrm: '', rlm: ''};
+
+// Drop known caption tags only: "x < 3 且 y > 2" is lesson text, not markup.
+// The result is plain text for a textarea and is never parsed as HTML.
+function subtitlePlainText(line, extension) {
   const parts = line.split(/([<>])/);
-  return parts.filter((part, index) => {
-    if (part === '<' || part === '>') return false;
-    // Only a complete, non-nested tag is discarded; incomplete text is kept.
-    return !(parts[index - 1] === '<' && parts[index + 1] === '>');
-  }).join('').trim();
+  const isTag = index => parts[index - 1] === '<' && parts[index + 1] === '>' && SUBTITLE_TAG.test(parts[index]);
+  const text = parts.filter((part, index) => !(isTag(index) || (part === '<' && isTag(index + 1)) ||
+    (part === '>' && isTag(index - 1)))).join('');
+  return (extension === 'vtt' ? text.replace(/&(amp|lt|gt|nbsp|lrm|rlm);/g, (_, name) => VTT_ENTITIES[name]) : text).trim();
+}
+
+// Taiwanese study files are often saved as Big5 or by Notepad as UTF-16.
+function decodeText(buffer) {
+  const bytes = new Uint8Array(buffer);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  for (const encoding of ['utf-8', 'big5']) {
+    try { return new TextDecoder(encoding, {fatal: true}).decode(bytes); } catch { /* Try the next encoding. */ }
+  }
+  throw new Error('無法辨識文字編碼，請先另存為 UTF-8 再匯入；原教材未變更');
+}
+
+// Many PDF fonts map ideographs to look-alike radical code points, which break search and copying.
+const RADICALS = Object.fromEntries('⺠民⻁虎⻄西⻅见⻆角⻉贝⻋车⻑長⻓长⻔门⻘青⻙韦⻚页⻛风⻜飞⻝食⻢马⻣骨⻤鬼⻥鱼⻦鸟⻧卤⻨麦⻩黄⻫斉⻬齐⻭歯⻮齿⻯竜⻰龙⻳龟'
+  .match(/../gu).map(pair => [...pair]));
+export function normalizePdfText(text) {
+  return text.replace(/[\u2E80-\u2EFF\u2F00-\u2FDF]/g, char => RADICALS[char] ?? char.normalize('NFKC'));
 }
 
 export function parseSubtitle(text, extension) {
@@ -74,7 +95,7 @@ export function parseSubtitle(text, extension) {
     if (index < 0 || index > 1 || !lines.slice(index + 1).length) throw new Error('逐字稿時間碼或字幕內容無效');
     const [, start, end] = timing.exec(lines[index]);
     if (!Number.isFinite(seconds(end)) || seconds(end) <= seconds(start)) throw new Error('逐字稿時間碼順序無效');
-    const words = lines.slice(index + 1).map(subtitlePlainText).filter(Boolean);
+    const words = lines.slice(index + 1).map(line => subtitlePlainText(line, extension)).filter(Boolean);
     if (!words.length) throw new Error('逐字稿字幕內容不可為空');
     output.push(words.join(' '));
   }
@@ -123,7 +144,7 @@ export async function parseMaterialFile(file, signal) {
   }
   let content;
   if (['txt', 'md', 'markdown', 'csv', 'srt', 'vtt'].includes(extension)) {
-    content = (await file.text()).replace(/^\uFEFF/, '');
+    content = decodeText(await file.arrayBuffer()).replace(/^\uFEFF/, '');
     if (['srt', 'vtt'].includes(extension)) content = parseSubtitle(content, extension);
   } else if (extension === 'pdf') {
     const pdfjs = await import('../vendor/pdf.min.mjs');
@@ -153,17 +174,19 @@ export async function parseMaterialFile(file, signal) {
               signal?.throwIfAborted();
               if (done) break;
               for (const item of value.items) {
-                if (!item.str) continue;
-                length += item.str.length + 1;
+                // PDF.js reports spaces and line ends itself; adding more splits Chinese words.
+                const chunk = (item.str ?? '') + (item.hasEOL ? '\n' : '');
+                if (!chunk) continue;
+                length += chunk.length;
                 if (length > MAX_MATERIAL_CHARS) throw new Error('擷取文字超過十萬字元，請先拆分教材');
-                lines.push(item.str);
+                lines.push(chunk);
               }
             }
           } finally {
             signal?.removeEventListener('abort', onAbort);
             void reader.cancel(new Error("PDF text extraction finished")).catch(() => {});
           }
-          text = lines.join(' ').trim();
+          text = normalizePdfText(lines.join('')).trim();
           if (!text) {
             if (++ocrPages > MAX_OCR_PAGES) throw new Error('掃描 PDF OCR 上限為 20 頁，請拆分教材');
             try { text = await recognizePdfPage(page, signal); }

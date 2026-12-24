@@ -60,6 +60,21 @@ test('逐題排程只累計同題連續無提示答對，答錯或提示重置',
   }
 });
 
+test('同一天重複答對只算一次，隔天答對才拉長間隔', () => {
+  const at = (day, hour) => new Date(2026, 0, day, hour);
+  const right = (day, hour) => ({question:'A', result:'correct', hints:0, createdAt:at(day, hour).toISOString()});
+  const now = at(5, 20);
+  assert.equal(nextReviewDue([right(5, 9), right(5, 10), right(5, 11)], right(5, 20), now), reviewDue(0, now));
+  assert.equal(nextReviewDue([right(1, 9), right(1, 10), right(2, 9), right(5, 9)], right(5, 20), now), reviewDue(2, now));
+  assert.equal(nextReviewDue([right(4, 9), {...right(5, 9), result:'incorrect'}], right(5, 20), now), reviewDue(0, now));
+});
+
+test('複習到期日當天整天都列入待複習', () => {
+  const item = {question:'A', result:'correct', hints:0, reviewDue:new Date(2026, 0, 2, 20).toISOString()};
+  assert.equal(reviewQueue([item], new Date(2026, 0, 2, 0, 1)).due.length, 1);
+  assert.equal(reviewQueue([item], new Date(2026, 0, 1, 23, 59)).due.length, 0);
+});
+
 test('複習和補強清單以每題最後一次作答為準', () => {
   const now = new Date('2026-12-11T08:00:00Z');
   const old = {question:'A',result:'incorrect',hints:0,reviewDue:'2026-12-10T08:00:00Z'};

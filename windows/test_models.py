@@ -24,6 +24,19 @@ class ModelTests(unittest.TestCase):
             override.start()
             self.addCleanup(override.stop)
 
+    def test_crash_leftovers_are_removed_but_open_and_user_files_stay(self):
+        for name in ['tmpabcd1234', 'tmp_bcd1234.old', 'WebView', 'e5', 'tmpnotours-long']:
+            (self.root / name).mkdir()
+            (self.root / name / 'data.pyd').write_bytes(b'x')
+        (self.root / 'tmpfile1234').write_bytes(b'x')
+        used = self.root / 'tmpinuse123'
+        used.mkdir()
+        with (used / 'data.pyd').open('wb'):
+            desktop.remove_stale_runtimes()
+            self.assertTrue((used / 'data.pyd').exists())
+        self.assertEqual({path.name for path in self.root.iterdir()},
+                         {'WebView', 'e5', 'tmpnotours-long', 'tmpfile1234', 'tmpinuse123'})
+
     def test_optional_engine_integrity(self):
         wheel = self.root / 'demo.whl'
         target = self.root / 'runtime'

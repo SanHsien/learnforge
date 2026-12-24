@@ -254,8 +254,9 @@ def run(engine="chromium"):
             select_learner(page, '測試甲')
             select_subject(page, '數學')
             page.get_by_text('測試甲 / 數學', exact=True).wait_for()
-            assert page.locator('#material').input_value() == saved_subtitle
-            assert 'lesson.srt' in page.locator('#materialOrigin').inner_text()
+            # The unconfirmed import waits in its own subject; it never reached the other learner.
+            assert page.locator('#material').input_value() == '另一段字幕'
+            assert '待確認檔案：lesson.vtt' in page.locator('#materialOrigin').inner_text()
             for name, mime, payload, expected in [
                 ('chapter.pdf', 'application/pdf', sample_pdf(), 'PDF chapter basics'),
                 ('chapter.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', sample_docx(), 'DOCX chapter basics'),

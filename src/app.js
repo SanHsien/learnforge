@@ -15,6 +15,8 @@ let renderedScope = '';
 let snapshot = [];
 let pendingMaterialSource = null;
 let renderedMaterial = '';
+// Unsaved material per learner and subject; memory only, never written to storage.
+const materialDrafts = new Map();
 let importGeneration = 0;
 let subjectRefreshGeneration = 0;
 let workspaceGeneration = 0;
@@ -82,6 +84,17 @@ async function safe(action) {
   }
 }
 
+// A double click must not record the same answer or create the same space twice.
+function onSubmit(id, action) {
+  let busy = false;
+  $(id).addEventListener('submit', event => {
+    event.preventDefault();
+    if (busy) return;
+    busy = true;
+    safe(() => action(event)).finally(() => { busy = false; });
+  });
+}
+
 function setOptions(select, items, placeholder) {
   select.replaceChildren();
   select.add(new Option(placeholder, ''));
@@ -128,6 +141,19 @@ async function refreshSubjects(selectId = subjectId) {
   await refreshWorkspace();
 }
 
+function hasUnsavedMaterial() {
+  return Boolean(subjectScope(renderedScope) && $('material').value && $('material').value !== renderedMaterial);
+}
+
+function subjectScope(scope) {
+  return scope && JSON.parse(scope)[1];
+}
+
+// The desktop window dispatches the same event before it closes.
+window.addEventListener('beforeunload', event => {
+  if (!accountLocked && (materialDrafts.size || hasUnsavedMaterial())) event.preventDefault();
+});
+
 async function refreshWorkspace() {
   const generation = ++workspaceGeneration;
   if (cloudScopeKey !== JSON.stringify([learnerId, subjectId]) || !cloudSubmitted) resetCloudSync();
@@ -142,10 +168,13 @@ async function refreshWorkspace() {
   const requestedSubject = subjectId;
   $('workspace').hidden = true;
   const scope = JSON.stringify([requestedLearner, requestedSubject]);
-  // Recording an attempt or a concept must not discard text that is not saved yet.
-  const draft = scope === renderedScope && $('material').value && $('material').value !== renderedMaterial
-    ? {text: $('material').value, source: pendingMaterialSource, origin: $('materialOrigin').textContent} : null;
+  // Neither recording an attempt nor visiting another space may discard unsaved text.
+  if (hasUnsavedMaterial()) {
+    materialDrafts.set(renderedScope, {text: $('material').value, source: pendingMaterialSource, origin: $('materialOrigin').textContent});
+  }
   if (scope !== renderedScope) {
+    $('material').value = '';
+    renderedMaterial = '';
     clearTutorHistory();
     $('manualTutorAnswer').value = '';
     $('tutorQuestion').value = '';
@@ -159,9 +188,8 @@ async function refreshWorkspace() {
     renderedScope = scope;
   }
   snapshot = [];
-  pendingMaterialSource = draft?.source ?? null;
   $('materialFile').value = '';
-  $('materialOrigin').textContent = draft?.origin ?? '';
+  $('materialOrigin').textContent = '';
   if (!requestedLearner || !requestedSubject) return;
   const [learner, subject, attempts, versions] = await Promise.all([
     getLearner(requestedLearner), getSubject(requestedSubject), listAttempts(requestedLearner, requestedSubject), listMaterialVersions(requestedLearner, requestedSubject)
@@ -171,13 +199,17 @@ async function refreshWorkspace() {
   snapshot = attempts;
   renderCatalog(subject, attempts);
   $('contextTitle').textContent = `${learner.name} / ${subject.name}`;
-  const unsaved = draft ? $('material').value : '';
+  const draft = materialDrafts.get(scope);
+  materialDrafts.delete(scope);
   $('material').value = subject.material || '';
   // Read back: a textarea normalizes line endings.
   renderedMaterial = $('material').value;
-  if (unsaved && unsaved !== renderedMaterial) $('material').value = unsaved;
-  else pendingMaterialSource = null;
-  if (!unsaved || unsaved === renderedMaterial) $('materialOrigin').textContent = subject.materialSource ? `來源：${subject.materialSource.name} · 版本 ${subject.materialVersion || 0}` : `手動教材 · 版本 ${subject.materialVersion || 0}`;
+  const unsaved = draft && draft.text !== renderedMaterial;
+  pendingMaterialSource = unsaved ? draft.source : null;
+  if (unsaved) {
+    $('material').value = draft.text;
+    $('materialOrigin').textContent = draft.origin;
+  } else $('materialOrigin').textContent = subject.materialSource ? `來源：${subject.materialSource.name} · 版本 ${subject.materialVersion || 0}` : `手動教材 · 版本 ${subject.materialVersion || 0}`;
   const history = $('materialVersions');
   history.replaceChildren();
   for (const entry of versions.slice().reverse()) {
@@ -297,28 +329,22 @@ function renderCatalog(subject, attempts) {
   }
 }
 
-$('conceptForm').addEventListener('submit', event => {
-  event.preventDefault();
-  safe(async () => {
-    const owner = learnerId, course = subjectId;
-    await addConcept(owner, course, $('conceptName').value);
-    if (owner === learnerId && course === subjectId) {
-      $('conceptForm').reset();
-      await refreshWorkspace();
-    }
-  });
+onSubmit('conceptForm', async () => {
+  const owner = learnerId, course = subjectId;
+  await addConcept(owner, course, $('conceptName').value);
+  if (owner === learnerId && course === subjectId) {
+    $('conceptForm').reset();
+    await refreshWorkspace();
+  }
 });
 
-$('questionForm').addEventListener('submit', event => {
-  event.preventDefault();
-  safe(async () => {
-    const owner = learnerId, course = subjectId;
-    await addQuestion(owner, course, $('conceptChoice').value, $('bankQuestion').value, $('bankKind').value);
-    if (owner === learnerId && course === subjectId) {
-      $('questionForm').reset();
-      await refreshWorkspace();
-    }
-  });
+onSubmit('questionForm', async () => {
+  const owner = learnerId, course = subjectId;
+  await addQuestion(owner, course, $('conceptChoice').value, $('bankQuestion').value, $('bankKind').value);
+  if (owner === learnerId && course === subjectId) {
+    $('questionForm').reset();
+    await refreshWorkspace();
+  }
 });
 
 function download(filename, content) {
@@ -329,13 +355,13 @@ function download(filename, content) {
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
 
-$('addLearner').addEventListener('submit', event => { event.preventDefault(); safe(async () => {
+onSubmit('addLearner', async () => {
   const learner = await addLearner(normalizeName($('learnerName').value, '學習者名稱'));
   $('learnerName').value = '';
   subjectId = '';
   await refreshLearners(learner.id);
   notify('已新增獨立的學習者空間。');
-}); });
+});
 
 $('learner').addEventListener('change', () => safe(async () => {
   resetCloudSync();
@@ -346,14 +372,14 @@ $('learner').addEventListener('change', () => safe(async () => {
   await refreshSubjects('');
 }));
 
-$('addSubject').addEventListener('submit', event => { event.preventDefault(); safe(async () => {
+onSubmit('addSubject', async () => {
   const activeLearner = learnerId;
   if (!activeLearner) throw new Error('請先選擇學習者');
   const subject = await addSubject(activeLearner, normalizeName($('subjectName').value, '科目名稱'));
   $('subjectName').value = '';
   if (activeLearner === learnerId) await refreshSubjects(subject.id);
   notify('已新增獨立科目。');
-}); });
+});
 
 $('subject').addEventListener('change', () => safe(async () => {
   subjectRefreshGeneration++;
@@ -361,13 +387,13 @@ $('subject').addEventListener('change', () => safe(async () => {
   await refreshWorkspace();
 }));
 
-$('materialForm').addEventListener('submit', event => { event.preventDefault(); safe(async () => {
+onSubmit('materialForm', async () => {
   const owner = learnerId, course = subjectId;
   if (pendingMaterialSource && /^(audio|video)\//.test(pendingMaterialSource.type) && !$('material').value.trim()) throw new Error('影音尚無逐字稿，請先輸入內容再儲存');
   const content = $('material').value;
   await saveMaterial(owner, course, content, pendingMaterialSource);
   if (owner === learnerId && course === subjectId) { renderedMaterial = content; pendingMaterialSource = null; await refreshWorkspace(); notify('這個科目的教材已儲存。'); }
-}); });
+});
 
 $('materialFile').addEventListener('change', event => safe(async () => {
   cancelImport();
@@ -545,7 +571,7 @@ $('viewMaterialVersion').addEventListener('click', () => safe(async () => {
   notify(`已載入 v${selected} 文字供查閱；只有按儲存才會產生新版本。`);
 }));
 
-$('attemptForm').addEventListener('submit', event => { event.preventDefault(); safe(async () => {
+onSubmit('attemptForm', async event => {
   const owner = learnerId, course = subjectId;
   const result = event.submitter?.value;
   if (!['correct', 'incorrect'].includes(result)) throw new Error('請選擇答題結果');
@@ -558,7 +584,7 @@ $('attemptForm').addEventListener('submit', event => { event.preventDefault(); s
   if (owner === learnerId && course === subjectId) {
     resetAttempt(); await refreshWorkspace(); notify('已儲存作答與複習日期。');
   }
-}); });
+});
 
 $('semanticForm').addEventListener('submit', async event => {
   event.preventDefault();

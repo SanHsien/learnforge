@@ -18,6 +18,10 @@ jobs:
   windows-desktop:
     runs-on: windows-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        # PowerShell reports only the last command of a step; bash stops at the first failure.
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +39,11 @@ jobs:
         run: python -X utf8 -m unittest discover -s tools -p "test_*.py" -v
       - name: Check synthetic tutor consent and scope
         run: python -X utf8 tools/tutor_browser_smoke.py --chromium
+      - name: Check materials, drafts, OCR, backups and scope isolation in a browser
+        run: |
+          python -X utf8 tools/material_browser_smoke.py
+          python -X utf8 tools/browser_smoke.py --engine chromium
+          python -X utf8 tools/browser_pdf_bounds_smoke.py
       - name: Check model installation and restore encrypted backups
         run: |
           python -X utf8 windows/test_models.py

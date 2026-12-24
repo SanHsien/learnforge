@@ -9,13 +9,13 @@ export function validateMaterial(value) {
 
 export function validateCatalog(concepts = [], questions = []) {
   if (!Array.isArray(concepts) || !Array.isArray(questions) || concepts.length > 1000 || questions.length > 10000) {
-    throw new Error('Invalid learning catalog');
+    throw new Error('知識點上限 1,000 個、題目上限 10,000 題，或題庫格式無效');
   }
   const conceptIds = new Set();
   const questionIds = new Set();
   const validId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(id);
   for (const concept of concepts) {
-    if (!concept || !validId(concept.id) || conceptIds.has(concept.id) || typeof concept.name !== 'string') throw new Error('Invalid knowledge point');
+    if (!concept || !validId(concept.id) || conceptIds.has(concept.id) || typeof concept.name !== 'string') throw new Error('知識點資料無效');
     normalizeName(concept.name);
     conceptIds.add(concept.id);
   }
@@ -23,7 +23,7 @@ export function validateCatalog(concepts = [], questions = []) {
     if (!question || !validId(question.id) || questionIds.has(question.id) ||
         !conceptIds.has(question.conceptId) || typeof question.question !== 'string' ||
         !question.question.trim() || question.question.length > MAX_ATTEMPT_CHARS ||
-        !['recall', 'transfer'].includes(question.kind)) throw new Error('Invalid question bank entry');
+        !['recall', 'transfer'].includes(question.kind)) throw new Error('題目內容、類型或所屬知識點無效');
     questionIds.add(question.id);
   }
   return {
@@ -88,14 +88,24 @@ function reviewKey(attempt) {
   return attempt.questionId ? 'id:' + attempt.questionId : 'text:' + attempt.question.trim().replace(/\s+/g, ' ');
 }
 
+function localDay(value) {
+  const day = new Date(value);
+  return `${day.getFullYear()}-${day.getMonth()}-${day.getDate()}`;
+}
+
+// Repeating a question on one day is a single success: spacing needs a new day.
 export function nextReviewDue(attempts, current, from = new Date()) {
   if (current.result !== 'correct' || current.hints !== 0) return reviewDue(0, from);
   const key = reviewKey(current);
   let level = 0;
+  let counted = localDay(from);
   for (let i = attempts.length - 1; i >= 0 && level < REVIEW_INTERVALS.length - 1; i--) {
     const previous = attempts[i];
     if (reviewKey(previous) !== key) continue;
     if (previous.result !== 'correct' || previous.hints !== 0) break;
+    const day = previous.createdAt ? localDay(previous.createdAt) : null;
+    if (day !== null && day === counted) continue;
+    counted = day;
     level++;
   }
   return reviewDue(level, from);
@@ -105,8 +115,11 @@ export function reviewQueue(attempts, now = new Date()) {
   const latest = new Map();
   for (const attempt of attempts) latest.set(reviewKey(attempt), attempt);
   const items = [...latest.values()];
+  // The page shows a date, so an item is due for the whole of that local day.
+  const endOfDay = new Date(now);
+  endOfDay.setHours(23, 59, 59, 999);
   return {
-    due: items.filter(a => a.reviewDue && new Date(a.reviewDue) <= now),
+    due: items.filter(a => a.reviewDue && new Date(a.reviewDue) <= endOfDay),
     mistakes: items.filter(a => a.result !== 'correct' || a.hints !== 0)
   };
 }

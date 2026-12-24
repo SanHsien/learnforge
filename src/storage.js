@@ -51,8 +51,11 @@ async function transaction(storeNames, mode, work) {
       let result;
       tx.oncomplete = () => resolve(result);
       tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error || new Error('資料庫交易中止'));
-      try { result = work(tx); } catch (error) { tx.abort(); reject(error); }
+      let failure;
+      // An abort alone reports no reason; keep the one the user can act on.
+      const fail = error => { failure = error; tx.abort(); };
+      tx.onabort = () => reject(failure || tx.error || new Error('資料庫交易中止'));
+      try { result = work(tx, fail); } catch (error) { tx.abort(); reject(error); }
     });
   } finally { db.close(); }
 }
@@ -110,7 +113,7 @@ export async function saveMaterial(learnerId, subjectId, material, source = null
   }
   ensureOwner(await getSubject(subjectId), learnerId);
   const hash = await contentHash(material);
-  await transaction(['subjects', 'materials'], 'readwrite', tx => {
+  await transaction(['subjects', 'materials'], 'readwrite', (tx, fail) => {
     const store = tx.objectStore('subjects');
     const materials = tx.objectStore('materials');
     const request = store.get(subjectId);
@@ -130,7 +133,7 @@ export async function saveMaterial(learnerId, subjectId, material, source = null
           materialSource: source ? {name: source.name, type: source.type} : null,
           materialUpdatedAt: timestamp
         });
-      } catch (_error) { tx.abort(); }
+      } catch (error) { fail(error); }
     };
   });
 }
@@ -158,7 +161,7 @@ export async function listAttempts(learnerId, subjectId) {
 async function updateCatalog(learnerId, subjectId, update) {
   ensureOwner(await getSubject(subjectId), learnerId);
   let result;
-  await transaction(['subjects'], 'readwrite', tx => {
+  await transaction(['subjects'], 'readwrite', (tx, fail) => {
     const store = tx.objectStore('subjects');
     const request = store.get(subjectId);
     request.onsuccess = () => {
@@ -168,7 +171,7 @@ async function updateCatalog(learnerId, subjectId, update) {
         const catalog = validateCatalog(subject.concepts, subject.questions);
         result = update(catalog);
         store.put({...subject, ...validateCatalog(catalog.concepts, catalog.questions)});
-      } catch (_error) { tx.abort(); }
+      } catch (error) { fail(error); }
     };
   });
   return result;

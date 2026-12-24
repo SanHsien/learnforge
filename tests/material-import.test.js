@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import JSZip from 'jszip';
 import { openBoundedDocx } from '../src/docx-zip.js';
-import { parseMaterialFile, validateImageFile, validateMediaFile } from '../src/material-import.js';
+import { normalizePdfText, parseMaterialFile, validateImageFile, validateMediaFile } from '../src/material-import.js';
 
-const textFile = (name, value) => ({name, size: new TextEncoder().encode(value).byteLength, text: async () => value});
+const bytesFile = (name, bytes) => ({name, size: bytes.length, arrayBuffer: async () => Uint8Array.from(bytes).buffer});
+const textFile = (name, value) => bytesFile(name, new TextEncoder().encode(value));
 
 async function docxFile(name, contents = '<document/>') {
   const zip = new JSZip();
@@ -38,7 +39,7 @@ test('文字檔讀取中取消後不可交付教材', async () => {
   const controller = new AbortController();
   const file = {
     name: 'slow.txt', size: 10,
-    text: async () => { controller.abort(); return '已取消的教材'; }
+    arrayBuffer: async () => { controller.abort(); return new TextEncoder().encode('已取消的教材').buffer; }
   };
   await assert.rejects(() => parseMaterialFile(file, controller.signal), {name: 'AbortError'});
 });
@@ -96,21 +97,40 @@ test('DOCX 擷取器回傳內容與格式且掃描不到文字時拒絕', async 
 });
 
 
-test('Malformed subtitle markup cannot leave literal angle brackets', async () => {
+test('Big5 and UTF-16 study files are read correctly; undecodable text is refused', async () => {
+  const big5 = [0xa4, 0xa4, 0xa4, 0xe5, 0xbd, 0xd2, 0xa5, 0xbb];
+  assert.equal((await parseMaterialFile(bytesFile('a.txt', big5))).content, '中文課本');
+  for (const [bom, little] of [[[0xff, 0xfe], true], [[0xfe, 0xff], false]]) {
+    const units = [...'中文課本'].flatMap(char => {
+      const code = char.charCodeAt(0);
+      return little ? [code & 255, code >> 8] : [code >> 8, code & 255];
+    });
+    assert.equal((await parseMaterialFile(bytesFile('a.txt', [...bom, ...units]))).content, '中文課本');
+  }
+  await assert.rejects(() => parseMaterialFile(bytesFile('a.txt', [0xff, 0xff, 0x80, 0x81])), /文字編碼/);
+});
+
+test('PDF look-alike radicals become ordinary ideographs', () => {
+  assert.equal(normalizePdfText('第⼀章 ⽔在⾼⼭，⻑度①'), '第一章 水在高山，長度①');
+});
+
+test('Subtitles drop caption tags and keep comparison signs', async () => {
   const result = await parseMaterialFile(textFile('nested.srt', '1\n00:00:00,000 --> 00:00:01,000\n<<b>text</b>> <unfinished'));
-  assert.equal(result.content, 'text unfinished');
+  assert.equal(result.content, '<text> <unfinished');
   const samples = [
-    ['<scr<script>ipt>payload</script>', 'scriptpayload'],
+    ['若 x < 3 且 y > 2 則成立', '若 x < 3 且 y > 2 則成立'],
+    ['<c.yellow>黃字</c> <v 老師>說明</v>', '黃字 說明'],
+    ['<font color="#fff">白字</font>', '白字'],
     ['before <b>bold</b> after', 'before bold after'],
-    ['a > b < c', 'a  b  c'],
-    ['<a<b>c', 'ac'],
-    ['<unfinished', 'unfinished']
+    ['a > b < c', 'a > b < c'],
+    ['A &amp; B', 'A &amp; B']
   ];
   for (const [input, expected] of samples) {
     const parsed = await parseMaterialFile(textFile('nested.srt', `1\n00:00:00,000 --> 00:00:01,000\n${input}`));
     assert.equal(parsed.content, expected);
-    assert.doesNotMatch(parsed.content, /[<>]/);
   }
+  const vtt = await parseMaterialFile(textFile('a.vtt', 'WEBVTT\n\n00:01.000 --> 00:02.000\n<00:01.500>A &amp; B &lt; C &amp;lt; D'));
+  assert.equal(vtt.content, 'A & B < C &lt; D');
 });
 
 test('Preview extensions cannot resolve inherited properties', async () => {
