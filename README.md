@@ -2,17 +2,17 @@
 
 LearnForge 是一套免費分享的 Windows 家庭學習工具，讓孩子自己整理錯題、安排複習，也讓家長看見哪些觀念還需要練習。
 
-- **每天從待複習清單開始。** 同一題連續不看提示答對，複習間隔依序延長為 1、3、7、14 天。答錯或使用提示，隔天再練。
+- **每天從待複習清單開始。** 同一題連續不看提示答對，複習間隔依序延長為 1、3、7、14 天。同一天重複答對只算一次。答錯或使用提示，隔天再練。
 - **每位家人按科目整理教材與錯題。** 學習紀錄預設留在這台電腦。同一個 Windows 帳戶內可切換學習者，彼此仍能查看紀錄。需要隱私時請分開使用 Windows 帳戶。
 - **需要時再開 AI 家教。** 不設定也能練習。啟用外部 API 後，送出的問題和選取的內容會交給服務商處理，可能產生費用。
 
 既有 Linux、macOS 相關成果可保留歷史驗收紀錄，停止投入跨平台桌面開發與維護。Linux 私有伺服器與資料庫驗證仍保留。
 
-## 安裝 Windows 桌面測試版 0.1.12
+## 安裝 Windows 桌面測試版 0.1.13
 
-[下載安裝版（建議）](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/LearnForge-Setup.exe) · [下載免安裝版](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/LearnForge-Portable.zip) · [快速入門 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/Quickstart.pdf) · [圖文手冊 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.12/Manual.pdf)
+[下載安裝版（建議）](https://github.com/SanHsien/learnforge/releases/download/v0.1.13/LearnForge-Setup.exe) · [下載免安裝版](https://github.com/SanHsien/learnforge/releases/download/v0.1.13/LearnForge-Portable.zip) · [快速入門 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.13/Quickstart.pdf) · [圖文手冊 PDF](https://github.com/SanHsien/learnforge/releases/download/v0.1.13/Manual.pdf)
 
-以 Windows 11 x64 為驗收環境；Windows 10 不列入本階段測試與驗收。測試版未簽章。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.12)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
+以 Windows 11 x64 為驗收環境；Windows 10 不列入本階段測試與驗收。測試版未簽章。請從[版本下載頁](https://github.com/SanHsien/learnforge/releases/tag/v0.1.13)核對 SHA256SUMS.txt，勿停用 Windows 安全防護。本專案免費分享，不提供個別技術支援。
 
 - **一般安裝**　執行 `LearnForge-Setup.exe`，依序按「下一步」「安裝」「完成」。從舊版更新前請先備份、關閉並解除安裝舊版，避免沿用舊元件。免安裝版請解壓至新目錄。
 - **免安裝**　完整解壓 `LearnForge-Portable.zip`，雙擊 `LearnForge.exe`。兩版均內建 Python，需 Microsoft Edge WebView2 Runtime 與 .NET Framework 4.8。
@@ -30,7 +30,7 @@ LearnForge 是一套免費分享的 Windows 家庭學習工具，讓孩子自己
 
 在專案根目錄執行 `python tools/local_server.py`，開啟 [本機學習工坊](http://127.0.0.1:4173)。服務只監聽本機，請勿直接用 `file://` 開啟。
 
-1. 新增並選取學習者與科目。貼上教材或匯入檔案，校對預覽後按「儲存教材」。每次儲存都會保留舊版。
+1. 新增並選取學習者與科目。貼上教材或匯入檔案，校對預覽後按「儲存教材」。切換科目會暫時保留未儲存的內容，關閉程式就會遺失。每次儲存都會保留舊版。
 2. 建立知識點與題庫，或自由登錄題目。記下作答、提示次數並自評結果，從錯題本和待複習清單重練。
 3. 同題連續無提示答對，依序在 1、3、7、14 天後複習。答錯或使用提示就回到 1 天。儀表板依各題最新作答顯示掌握證據，間隔只做過[合成資料評估](docs/REVIEW-INTERVAL-EVALUATION.md)。
 
@@ -46,7 +46,7 @@ LearnForge 是一套免費分享的 Windows 家庭學習工具，讓孩子自己
 
 | 格式 | 單檔上限 | 處理方式 |
 | --- | --- | --- |
-| TXT、Markdown、CSV | 1 MB | 擷取文字，教材最多 10 萬字元 |
+| TXT、Markdown、CSV | 1 MB | 擷取文字，支援 UTF-8、UTF-16 與 Big5，教材最多 10 萬字元 |
 | PDF、DOCX | 8 MB | PDF 最多 100 頁，其中最多 20 頁需 OCR。舊版 DOC 請先轉檔 |
 | PNG、JPEG、WebP | 8 MB | 本機繁體中文 OCR，原圖不進備份 |
 | MP3、WAV、M4A、MP4、WebM | 100 MB | 暫時播放、手動輸入或用[本機 Whisper](docs/TRANSCRIPTION.md) 產生草稿 |
