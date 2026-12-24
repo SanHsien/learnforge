@@ -12,7 +12,7 @@ unset PGHOSTADDR PGSERVICE PGSSLMODE
 source "$(dirname -- "${BASH_SOURCE[0]}")/maintenance-connection.sh"
 configure_maintenance_connection
 [[ "$(psql -X -qAt -w -v ON_ERROR_STOP=1 -c 'SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()')" == t ]]
-[[ "$(bash server/purge-expired-epochs.sh)" =~ ^Expired\ synchronization\ epochs\ removed:\ [0-9]+$ ]]
+[[ "$(bash server/purge-expired-epochs.sh)" =~ ^Removed\ expired\ synchronization\ epochs:\ [0-9]+$'\n'Removed\ expired\ sessions:\ [0-9]+$ ]]
 if PGHOST=localhost bash server/purge-expired-epochs.sh >/dev/null 2>&1; then
     echo 'Unexpected hostname mismatch acceptance' >&2
     exit 1

@@ -27,6 +27,8 @@ systemctl enable --now learnforge-epoch-cleanup.timer
 systemctl list-timers learnforge-epoch-cleanup.timer
 ~~~
 
+安裝新版腳本前須先套用 `server/031-reinvite-and-session-cleanup.sql`，否則清理會失敗並告警。同一排程也會刪除過期滿七天的登入紀錄。
+
 首次執行成功再啟用計時器。每小時觸發，隨機延遲最多五分鐘，停機錯過的排程會補跑。預設每批 100 筆、最多 10 批。出現 batch limit reached 即使退出碼為零也要追蹤積壓，依資料庫負載調整批次並維持在八分鐘逾時內。
 
 ## 告警與復原
