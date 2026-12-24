@@ -114,7 +114,11 @@ def sample_docx():
 
 @contextmanager
 def local_server():
+    from local_server import Handler as ProductHandler
+
     class Handler(SimpleHTTPRequestHandler):
+        extensions_map = ProductHandler.extensions_map
+
         def __init__(self, *args, **kwargs):
             super().__init__(*args, directory=str(ROOT), **kwargs)
 
