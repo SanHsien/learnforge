@@ -126,7 +126,7 @@ def check_step_questions(page, preview):
     expect(answer).to_have_text("x = 1")
     page.locator("#clearTutorHistory").click()
     expect(pasted).to_have_value("")
-    # Unsaved material survives other saves in the same subject, and nothing else.
+    # Unsaved material survives other saves and waits in its own subject.
     material, saved = page.locator("#material"), page.locator("#material").input_value()
     material.fill("Unsaved draft")
     page.locator("#conceptName").fill("Draft check")
@@ -140,7 +140,7 @@ def check_step_questions(page, preview):
     subject = page.locator("#subject option:checked").inner_text()
     page.locator("#subject").select_option("")
     select_subject(page, subject)
-    expect(material).to_have_value("Unsaved draft")
+    expect(material).to_have_value("Second draft")
     assert saved != "Unsaved draft"
     print("PASS: pasted replies, step selection, proof and hint modes, unsaved material")
 
