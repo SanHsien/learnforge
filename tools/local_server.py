@@ -256,6 +256,12 @@ class LocalServer(ThreadingHTTPServer):
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Other software can change these types in the Windows registry, and browsers
+    # refuse to run a module that is served as plain text.
+    extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
+                      '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript',
+                      '.mjs': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm'}
+
     def setup(self):
         super().setup()
         # A client that stops sending an advertised body must not own the only slot forever.

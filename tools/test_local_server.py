@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import unittest
+from urllib.request import urlopen
 import uuid
 from pathlib import Path
 from unittest.mock import patch
@@ -1029,6 +1030,16 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             self.assertEqual(self.request('DELETE', '/api/transcribe', headers={**self.auth(), 'Host': host})[0], 403)
         finally:
             self.server.legacy_export = False
+
+    def test_static_types_ignore_the_windows_registry_and_are_revalidated(self):
+        import mimetypes
+        with patch.object(mimetypes, 'guess_type', return_value=('text/plain', None)), \
+                patch.object(mimetypes, 'guess_file_type', return_value=('text/plain', None), create=True):
+            for path, expected in [('/', 'text/html'), ('/styles.css', 'text/css'), ('/src/app.js', 'text/javascript'),
+                                   ('/vendor/pdf.min.mjs', 'text/javascript')]:
+                with self.subTest(path=path), urlopen(self.origin + path) as response:
+                    self.assertEqual(response.headers.get_content_type(), expected)
+                    self.assertEqual(response.headers['Cache-Control'], 'no-cache')
 
     def test_static_paths_are_allowlisted(self):
         for method in ('GET', 'HEAD'):

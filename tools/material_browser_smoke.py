@@ -17,7 +17,10 @@ PROSE = '水在一大氣壓下約 100°C 沸騰，外界氣壓降低，水的沸
 def upload(page, name, content):
     page.locator('#material').fill('')
     page.locator('#materialFile').set_input_files({'name': name, 'mimeType': 'application/octet-stream', 'buffer': content})
-    page.wait_for_function("document.querySelector('#material').value !== ''", timeout=30000)
+    try:
+        page.wait_for_function("document.querySelector('#material').value !== ''", timeout=30000)
+    except Exception:
+        raise AssertionError(f"{name}: {page.locator('#message').inner_text()}") from None
     return page.locator('#material').input_value()
 
 
