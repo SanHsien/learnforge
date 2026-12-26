@@ -1,3 +1,4 @@
+# fleet-waiver: platform -- the private server (Node, PostgreSQL, Vault, systemd units) runs on Linux; the desktop app is tested on Windows
 name: CI
 
 on:
